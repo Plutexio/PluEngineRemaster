@@ -10,6 +10,8 @@ from enum import Enum
 from pathlib import Path
 from typing import List, Optional
 
+from GeneratorLock import acquire_generator_lock
+
 # ─────────────────────────────────────────────
 #  Kolorowanie wyjścia
 # ─────────────────────────────────────────────
@@ -2684,6 +2686,9 @@ def GenerateReflectionData(Data: List[FileData]):
 # ─────────────────────────────────────────────
 
 if __name__ == "__main__":
+    # Held until the process exits; PluWatch and the build run this concurrently.
+    GeneratorLockHandle = acquire_generator_lock(OutputDir)
+
     Files = ScanProject()
     AllReflectionData: List[FileData] = []
 

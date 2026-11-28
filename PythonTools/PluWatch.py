@@ -1,90 +1,49 @@
 #!/usr/bin/env python3
-"""PluWatch - dev file watcher for the PluEngine reflection/CMake pipeline.
+"""PluWatch - keeps reflection and CLion in step with the sources while you work.
 
-Watches engine source directories and, on change, eagerly does the two things
-CLion + CMake do too late to be useful:
+Leave it running in a terminal. It polls the engine sources and, when headers change or source files
+come and go, runs a sync (ReflectionSync.py): stale generated code is pruned, the reflection generator
+runs, and if the set of files CMake globs has changed, CLion is asked to reload the CMake project. The
+reload itself is done by the CLion plugin in Tools/ClionPlugin.
 
-  * runs the reflection generator when a header with a PLU_ macro changes,
-  * deletes the stale <stem>.generated.{h,cpp} (and prunes the ClassList /
-    ProcessedList cache) when a reflected header is deleted, so regenerated
-    bindings don't #include a header that no longer exists, and
-  * reconfigures the CMake build dir when the set of source / generated files
-    changes (new/removed file, new/removed reflected class).
+A sync waits until the files have been quiet for one poll, so saving several files or checking out a
+branch is one sync.
 
-This front-loads reflection generation to *save time* rather than build time,
-so by the time you hit Build everything is already generated and in the build
-graph - no more "reflection changes only show up on the next build" lag.
-
-Dependency-free (stdlib only): polls mtimes on an interval instead of using
-watchdog/inotify, which keeps it identical on Linux and Windows and needs
-nothing installed in the venv.
+Dependency-free (stdlib only): polls mtimes instead of using inotify, which keeps it identical on
+Linux and Windows.
 
 Usage (run with the build venv's python from the project root):
     Python/venv-linux/bin/python PythonTools/PluWatch.py --editor
     Python/venv-linux/bin/python PythonTools/PluWatch.py --runtime
-    Python/venv-linux/bin/python PythonTools/PluWatch.py            # asks
+    Python/venv-linux/bin/python PythonTools/PluWatch.py              # asks
+    Python/venv-linux/bin/python PythonTools/PluWatch.py --editor --sync   # one pass, then exit
 
 See CLAUDE.md ("Reflection Code Generation") for the generator contract.
 """
 
 import argparse
-import json
 import os
-import re
-import subprocess
 import sys
 import time
 
-# --- paths ------------------------------------------------------------------
+from ReflectionSync import SyncResult, cache_dir, sync, watch_dirs
 
-SCRIPT_DIR = os.path.dirname(os.path.abspath(__file__))
-PROJECT_ROOT = os.path.dirname(SCRIPT_DIR)
-GENERATOR = os.path.join(SCRIPT_DIR, "ReflectionGeneratorRegex.py")
-REFLECTION_CACHE = os.path.join(PROJECT_ROOT, "ReflectionCache")
+PROJECT_ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 
-# --- what to watch ----------------------------------------------------------
-
-# Source extensions relevant to CMake globs (add/remove -> reconfigure).
+# Source extensions relevant to CMake globs (add/remove -> reload).
 SOURCE_EXTS = {".cpp", ".cc", ".cxx", ".h", ".hpp", ".hh", ".inl"}
-# Header extensions that can carry PLU_ reflection macros.
+# Header extensions whose content can carry PLU_ reflection macros.
 HEADER_EXTS = {".h", ".hpp", ".hh", ".inl"}
 
 # Directory names to never descend into.
-IGNORED_DIR_NAMES = {".git", ".idea", "__pycache__", "ReflectionCache"}
-# Path fragments to ignore anywhere (build dirs, venvs, thirdparty).
-IGNORED_FRAGMENTS = ("cmake-build-", "venv-", os.path.join("ThirdParty", ""))
+IGNORED_DIR_NAMES = {".git", ".idea", "__pycache__"}
 
-PLU_MACRO_RE = re.compile(r"\bPLU_(CLASS|STRUCT|ENUM|PROPERTY|FUNCTION)\b")
-
-# --- target / preset resolution ---------------------------------------------
-
-# Which extra project (besides always-on LibEngine) each target adds, and the
-# CMake configure preset + resulting build dir it maps to.
-IS_WINDOWS = sys.platform.startswith("win")
-PLATFORM = "Windows" if IS_WINDOWS else "Linux"
-
-
-def preset_for(target: str, build_type: str = "Debug") -> str:
-    # e.g. PluDebugLinux-Editor
-    return f"Plu{build_type}{PLATFORM}-{target.capitalize()}"
-
-
-# Roots watched per target. Each entry: (absolute dir, reflection project name).
-def watch_roots(target: str):
-    roots = [
-        (os.path.join(PROJECT_ROOT, "LibEngine", "include"), "LibEngine"),
-        (os.path.join(PROJECT_ROOT, "LibEngine", "src"), "LibEngine"),
-    ]
-    if target == "editor":
-        roots.append((os.path.join(PROJECT_ROOT, "Editor"), "Editor"))
-    elif target == "runtime":
-        roots.append((os.path.join(PROJECT_ROOT, "Runtime"), "Runtime"))
-    return [(d, p) for d, p in roots if os.path.isdir(d)]
-
+# How many quiet polls in a row repeat a sync that hit an I/O error, e.g. a file another program held.
+OS_ERROR_RETRIES = 5
 
 # --- pretty logging ---------------------------------------------------------
 
-_USE_COLOR = sys.stdout.isatty() and not IS_WINDOWS
+_USE_COLOR = sys.stdout.isatty() and not sys.platform.startswith("win")
 
 
 def _c(code: str, text: str) -> str:
@@ -93,238 +52,118 @@ def _c(code: str, text: str) -> str:
 
 def log(kind: str, msg: str):
     stamp = time.strftime("%H:%M:%S")
-    colors = {"info": "36", "gen": "35", "cfg": "33", "warn": "31", "ok": "32"}
-    tag = _c(colors.get(kind, "0"), f"[{kind}]")
-    print(f"{_c('90', stamp)} {tag} {msg}", flush=True)
+    colors = {"info": "36", "gen": "35", "warn": "31", "ok": "32"}
+    line = f"{_c('90', stamp)} {_c(colors.get(kind, '0'), f'[{kind}]')} {msg}"
+    # The generator prints Polish text, which a redirected Windows console cannot encode.
+    encoding = sys.stdout.encoding or "utf-8"
+    print(line.encode(encoding, errors="replace").decode(encoding), flush=True)
 
 
-# --- filesystem snapshotting ------------------------------------------------
-
-def _is_ignored(path: str) -> bool:
-    return any(frag in path for frag in IGNORED_FRAGMENTS)
-
-
-def snapshot_sources(roots):
-    """Map absolute source-file path -> mtime for every watched source file."""
-    snap = {}
-    for root, _ in roots:
-        for dirpath, dirnames, filenames in os.walk(root):
-            dirnames[:] = [
-                d for d in dirnames
-                if d not in IGNORED_DIR_NAMES and not _is_ignored(os.path.join(dirpath, d))
-            ]
-            for name in filenames:
-                if os.path.splitext(name)[1].lower() not in SOURCE_EXTS:
-                    continue
-                full = os.path.join(dirpath, name)
-                try:
-                    snap[full] = os.stat(full).st_mtime
-                except OSError:
-                    pass
-    return snap
-
-
-def project_of(path: str, roots) -> str:
-    for root, project in roots:
-        if path.startswith(root + os.sep):
-            return project
-    return "LibEngine"
-
-
-def reflection_file_set(project: str):
-    """Set of generated file names in ReflectionCache/<project> (+ shared cpp)."""
-    files = set()
-    proj_dir = os.path.join(REFLECTION_CACHE, project)
-    for base in (proj_dir, REFLECTION_CACHE):
-        if not os.path.isdir(base):
-            continue
-        try:
-            for name in os.listdir(base):
-                if name.endswith((".cpp", ".h")):
-                    files.add(os.path.join(base, name))
-        except OSError:
-            pass
-    return files
-
-
-# --- deleted reflected headers ----------------------------------------------
-
-def _norm(path: str) -> str:
-    return os.path.normpath(os.path.abspath(path))
-
-
-def _prune_class_list(project: str, removed_paths) -> bool:
-    """Drop ClassList.txt lines whose source header is in removed_paths.
-
-    Each line is 'Name - Bases - Type - <abs source path>'; the bindings
-    generator reads this file and #includes that source path, so a stale line
-    for a deleted header would break the regenerated bindings.
-    """
-    path = os.path.join(REFLECTION_CACHE, project, "ClassList.txt")
-    if not os.path.isfile(path):
-        return False
-    targets = {_norm(p) for p in removed_paths}
-    try:
-        with open(path, "r", encoding="utf-8") as f:
-            lines = f.readlines()
-    except OSError:
-        return False
-    kept = []
-    changed = False
-    for line in lines:
-        parts = line.rstrip("\n").split(" - ")
-        if len(parts) >= 4 and _norm(parts[3]) in targets:
-            changed = True
-            continue
-        kept.append(line)
-    if changed:
-        try:
-            with open(path, "w", encoding="utf-8") as f:
-                f.writelines(kept)
-        except OSError as e:
-            log("warn", f"could not rewrite {os.path.relpath(path, PROJECT_ROOT)}: {e}")
-            return False
-    return changed
-
-
-def _prune_processed_list(project: str, removed_paths):
-    """Drop ProcessedList.txt cache entries (keyed by basename) for deleted headers."""
-    path = os.path.join(REFLECTION_CACHE, project, "ProcessedList.txt")
-    if not os.path.isfile(path):
-        return
-    try:
-        with open(path, "r", encoding="utf-8") as f:
-            data = json.load(f)
-    except (OSError, ValueError):
-        return
-    changed = False
-    for name in {os.path.basename(p) for p in removed_paths}:
-        if data.pop(name, None) is not None:
-            changed = True
-    if changed:
-        try:
-            with open(path, "w", encoding="utf-8") as f:
-                json.dump(data, f, indent=2)
-        except OSError as e:
-            log("warn", f"could not rewrite {os.path.relpath(path, PROJECT_ROOT)}: {e}")
-
-
-def purge_removed_headers(removed, roots):
-    """Clean up after deleted reflected headers.
-
-    For each removed .h that had a PLU_ macro, delete its <stem>.generated.{h,cpp}
-    and prune the ClassList/ProcessedList cache. A non-reflected header produces
-    no generated files and no ClassList line, so it is silently a no-op.
-
-    Returns (affected_projects, removed_any_generated).
-    """
-    by_project = {}
-    for path in removed:
-        if os.path.splitext(path)[1].lower() in HEADER_EXTS:
-            by_project.setdefault(project_of(path, roots), []).append(path)
-
-    affected = set()
-    removed_any = False
-    for project, paths in by_project.items():
-        proj_dir = os.path.join(REFLECTION_CACHE, project)
-        for path in paths:
-            stem = os.path.splitext(os.path.basename(path))[0]
-            for ext in (".generated.h", ".generated.cpp"):
-                gen = os.path.join(proj_dir, stem + ext)
-                if not os.path.exists(gen):
-                    continue
-                try:
-                    os.remove(gen)
-                    removed_any = True
-                    affected.add(project)
-                    log("gen", f"removed stale {os.path.relpath(gen, PROJECT_ROOT)}")
-                except OSError as e:
-                    log("warn", f"could not remove {os.path.relpath(gen, PROJECT_ROOT)}: {e}")
-        if _prune_class_list(project, paths):
-            affected.add(project)
-        _prune_processed_list(project, paths)
-    return affected, removed_any
-
-
-# --- actions ----------------------------------------------------------------
-
-def run_generator(project: str) -> bool:
-    log("gen", f"reflection generator -> {_c('1', project)}")
-    proc = subprocess.run(
-        [sys.executable, GENERATOR, "-bp", project],
-        cwd=PROJECT_ROOT,
-    )
-    if proc.returncode != 0:
-        log("warn", f"generator for {project} exited with {proc.returncode}")
-        return False
-    return True
-
-
-def wipe_ninja_state(build_dir: str):
-    """Work around the ninja dyndep assertion crash after a new PLU_CLASS."""
-    for fname in (".ninja_deps", ".ninja_log"):
-        p = os.path.join(build_dir, fname)
-        if os.path.exists(p):
-            try:
-                os.remove(p)
-                log("cfg", f"removed {fname} (dyndep workaround)")
-            except OSError as e:
-                log("warn", f"could not remove {fname}: {e}")
-
-
-def reconfigure(preset: str, build_dir: str, wipe_ninja: bool):
-    if wipe_ninja and os.path.isdir(build_dir):
-        wipe_ninja_state(build_dir)
-    log("cfg", f"cmake --preset {_c('1', preset)}")
-    proc = subprocess.run(["cmake", "--preset", preset], cwd=PROJECT_ROOT)
-    if proc.returncode != 0:
-        log("warn", f"reconfigure exited with {proc.returncode}")
+def log_result(result: SyncResult):
+    if result is SyncResult.RELOAD_REQUESTED:
+        log("ok", "reflection up to date, file set changed - CLion reload requested")
+    elif result is SyncResult.UNCHANGED:
+        log("ok", "reflection up to date, no reload needed")
     else:
-        log("ok", "reconfigured - CLion will reload if auto-reload is on")
+        log("warn", "sync failed")
 
 
-# --- change handling --------------------------------------------------------
+# --- watching ---------------------------------------------------------------
 
-def handle_changes(added, removed, modified, roots, preset, build_dir):
-    structural = bool(added or removed)
+def _is_header(path: str) -> bool:
+    return os.path.splitext(path)[1].lower() in HEADER_EXTS
 
-    # Which reflection projects need regenerating, and are we adding/removing
-    # a reflected header (which can change the generated file set)?
-    projects_to_gen = set()
-    for path in list(added) + list(modified):
-        if os.path.splitext(path)[1].lower() not in HEADER_EXTS:
-            continue
+
+class Watcher:
+    def __init__(self, root: str, target: str, sync_fn=sync):
+        self.root = root
+        self.target = target
+        self.sync_fn = sync_fn
+        self._snapshot = {}
+        self._cache_markers = set()
+        self._pending = False
+        self._retries_left = 0
+
+    def start(self) -> SyncResult:
+        """Catches up with whatever changed while nobody was watching."""
+        self._snapshot = self._take_snapshot()
+        self._cache_markers = self._take_cache_markers()
+        self._retries_left = OS_ERROR_RETRIES
+        return self._sync()
+
+    def tick(self):
+        """One poll. Returns the result of a sync, or None when there was none to do yet."""
+        if self._poll_changes():
+            self._pending = True
+            self._retries_left = OS_ERROR_RETRIES
+            return None  # wait for a quiet poll
+        return self._sync() if self._pending else None
+
+    def _sync(self) -> SyncResult:
+        self._pending = False
         try:
-            with open(path, "r", encoding="utf-8", errors="ignore") as f:
-                if PLU_MACRO_RE.search(f.read()):
-                    projects_to_gen.add(project_of(path, roots))
+            result = self.sync_fn(self.root, self.target, log=lambda msg: log("gen", msg))
+        except OSError as e:  # e.g. a file that vanished or is held open; not a reason to stop watching
+            log("warn", str(e))
+            result = SyncResult.GENERATOR_FAILED
+            self._pending = self._retries_left > 0
+            self._retries_left -= 1
+        # Added to, not replaced: what vanished during the sync has to be missed at the next poll.
+        self._cache_markers |= self._take_cache_markers()
+        log_result(result)
+        return result
+
+    def _take_snapshot(self) -> dict:
+        """Source file path -> mtime, for every watched file."""
+        snapshot = {}
+        for directory in watch_dirs(self.root, self.target):
+            for dirpath, dirnames, filenames in os.walk(directory):
+                dirnames[:] = [d for d in dirnames if d not in IGNORED_DIR_NAMES]
+                for name in filenames:
+                    if os.path.splitext(name)[1].lower() not in SOURCE_EXTS:
+                        continue
+                    path = os.path.join(dirpath, name)
+                    try:
+                        snapshot[path] = os.stat(path).st_mtime_ns
+                    except OSError:
+                        pass
+        return snapshot
+
+    def _take_cache_markers(self) -> set:
+        """What proves the cache is the one the last sync left: the project directories the generator
+        owns and the state file only a sync writes."""
+        cache = cache_dir(self.root)
+        try:
+            markers = {entry.name for entry in os.scandir(cache)
+                       if entry.is_dir() and not entry.name.startswith(".")}
         except OSError:
-            pass
-    # Deleted reflected headers: drop their stale generated files + cache
-    # entries (so regenerated bindings don't #include a missing header), then
-    # regenerate the affected projects to rebuild the bindings without them.
-    purged_projects, purged_generated = purge_removed_headers(removed, roots)
-    projects_to_gen |= purged_projects
+            return set()
+        markers.add("ReflectionCache")
+        if os.path.exists(os.path.join(cache, ".pluwatch", "state.json")):
+            markers.add("state.json")
+        return markers
 
-    need_reconfigure = structural
-    generated_set_changed = purged_generated
+    def _poll_changes(self) -> bool:
+        """Whether something a sync cares about changed since the previous poll."""
+        previous, self._snapshot = self._snapshot, self._take_snapshot()
+        added = self._snapshot.keys() - previous.keys()
+        removed = previous.keys() - self._snapshot.keys()
+        # The content of a .cpp feeds neither the generator nor CMake's file lists.
+        modified = {path for path in self._snapshot.keys() & previous.keys()
+                    if _is_header(path) and self._snapshot[path] != previous[path]}
+        for sign, paths in (("+", added), ("-", removed), ("~", modified)):
+            for path in sorted(paths):
+                log("info", f"{sign} {os.path.relpath(path, self.root)}")
 
-    for project in sorted(projects_to_gen):
-        before = reflection_file_set(project)
-        if run_generator(project):
-            after = reflection_file_set(project)
-            if after != before:
-                need_reconfigure = True
-                if after - before:
-                    generated_set_changed = True
-
-    if need_reconfigure:
-        reconfigure(preset, build_dir, wipe_ninja=generated_set_changed)
-    elif projects_to_gen:
-        log("ok", "reflection regenerated (no reconfigure needed)")
+        markers = self._take_cache_markers()
+        cache_lost = bool(self._cache_markers - markers)
+        self._cache_markers = markers
+        if cache_lost:
+            log("info", "ReflectionCache was deleted or is incomplete")
+        return bool(added or removed or modified or cache_lost)
 
 
-# --- main loop --------------------------------------------------------------
+# --- command line -----------------------------------------------------------
 
 def ask_target() -> str:
     while True:
@@ -336,60 +175,31 @@ def ask_target() -> str:
         print("  please answer 'e' or 'r'")
 
 
-def main():
-    parser = argparse.ArgumentParser(description="PluEngine reflection/CMake dev watcher")
+def main(argv=None) -> int:
+    parser = argparse.ArgumentParser(description="PluEngine reflection watcher")
     group = parser.add_mutually_exclusive_group()
     group.add_argument("--editor", action="store_const", dest="target", const="editor")
     group.add_argument("--runtime", action="store_const", dest="target", const="runtime")
-    parser.add_argument("--preset", help="override the CMake configure preset")
-    parser.add_argument("--build-type", default="Debug",
-                        help="Debug/Release/RelDbg (used when --preset is not given)")
+    parser.add_argument("--sync", action="store_true", help="do one pass and exit")
     parser.add_argument("--interval", type=float, default=1.0,
                         help="poll interval in seconds (default 1.0)")
-    args = parser.parse_args()
+    args = parser.parse_args(argv)
+    target = args.target or ask_target()
 
-    target = args.target
-    if target is None and args.preset is None:
-        target = ask_target()
-    elif target is None:
-        target = "editor"  # preset given without target; only matters for watch roots
+    if args.sync:
+        result = sync(PROJECT_ROOT, target, log=lambda msg: log("gen", msg))
+        log_result(result)
+        return 1 if result is SyncResult.GENERATOR_FAILED else 0
 
-    preset = args.preset or preset_for(target, args.build_type)
-    build_dir = os.path.join(PROJECT_ROOT, f"cmake-build-{args.build_type.lower()}-{target}")
-
-    roots = watch_roots(target)
-    if not roots:
-        log("warn", "no watch roots found - is this the project root?")
-        return 1
-
-    log("info", f"target={_c('1', target)}  preset={_c('1', preset)}")
-    for d, p in roots:
-        log("info", f"watching {os.path.relpath(d, PROJECT_ROOT)}  -> {p}")
-    if not os.path.isdir(build_dir):
-        log("warn", f"build dir {os.path.relpath(build_dir, PROJECT_ROOT)} does not exist yet "
-                    f"- configure it once before reconfigures can work")
+    for directory in watch_dirs(PROJECT_ROOT, target):
+        log("info", f"watching {os.path.relpath(directory, PROJECT_ROOT)}")
     log("info", f"polling every {args.interval}s - Ctrl+C to stop")
-
-    prev = snapshot_sources(roots)
+    watcher = Watcher(PROJECT_ROOT, target)
     try:
+        watcher.start()
         while True:
             time.sleep(args.interval)
-            cur = snapshot_sources(roots)
-            prev_keys, cur_keys = set(prev), set(cur)
-            added = cur_keys - prev_keys
-            removed = prev_keys - cur_keys
-            modified = {p for p in prev_keys & cur_keys if cur[p] != prev[p]}
-
-            if added or removed or modified:
-                for p in sorted(added):
-                    log("info", f"+ {os.path.relpath(p, PROJECT_ROOT)}")
-                for p in sorted(removed):
-                    log("info", f"- {os.path.relpath(p, PROJECT_ROOT)}")
-                for p in sorted(modified):
-                    log("info", f"~ {os.path.relpath(p, PROJECT_ROOT)}")
-                handle_changes(added, removed, modified, roots, preset, build_dir)
-
-            prev = cur
+            watcher.tick()
     except KeyboardInterrupt:
         print()
         log("info", "stopped")

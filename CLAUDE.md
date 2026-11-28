@@ -75,7 +75,7 @@ The generator takes `-p`/`--project <name>` (required), `-b`/`--bindings`, `-F`/
 
 Reflected headers under `Platforms/Windows/` and `Platforms/Linux/` are scanned on every host; their `.generated.cpp` and their lines in `Init<Module>Reflection.cpp` are wrapped in `#ifdef PLU_PLATFORM_WINDOWS` / `PLU_PLATFORM_LINUX` (`PlatformGuardMacros` in the generator), so one `ReflectionCache/` serves the Linux build and the Linux → Windows cross build alike. Not covered: pybind11 bindings and `PLU_ENUM`s in those folders.
 
-**Gotcha**: the generator never prunes (except `ReflectionCache/Bindings/`, which the bindings step owns and cleans). Moving a reflected header between modules leaves the old `ReflectionCache/<OldModule>/*.generated.*` behind, and CMake's glob keeps compiling it — you get a "No such file or directory" on the header's old absolute path. `git mv` also preserves mtime, so the cache thinks nothing changed. After moving reflected files, `rm -rf ReflectionCache`. There is **no** single-file mode. `<name>` is a subdirectory to scan (e.g. `Editor`) or `ALL` to scan the whole repo. CMake invokes it as `-bp Engine` for `LibEngine` and `-bp Editor` for the editor.
+**Gotcha**: the generator never prunes (except `ReflectionCache/Bindings/`, which the bindings step owns and cleans). Moving a reflected header between modules leaves the old `ReflectionCache/<OldModule>/*.generated.*` behind, and CMake's glob keeps compiling it — you get a "No such file or directory" on the header's old absolute path. `git mv` also preserves mtime, so the cache thinks nothing changed. After moving reflected files, `rm -rf ReflectionCache` — or let PluWatch (below) prune them. There is **no** single-file mode. `<name>` is a subdirectory to scan (e.g. `Editor`) or `ALL` to scan the whole repo. CMake invokes it as `-bp Engine` for `LibEngine` and `-bp Editor` for the editor.
 
 ```bash
 # Run from project root with the build venv. -b also regenerates pybind11 bindings + .pyi stubs.
@@ -83,6 +83,19 @@ Python/venv-linux/bin/python PythonTools/ReflectionGeneratorRegex.py -bp ALL
 # Force-reprocess everything (ignore ProcessedList.txt):
 Python/venv-linux/bin/python PythonTools/ReflectionGeneratorRegex.py -bFp ALL
 ```
+
+**PluWatch** (`PythonTools/PluWatch.py`) does all of this while you work: leave it running in a terminal. When reflected headers change or source files come and go it prunes stale generated code (`ReflectionSync.py`), runs the generator and, only if the set of files CMake globs changed, writes a token to `ReflectionCache/.pluwatch/reload-request`. The CLion plugin in `Tools/ClionPlugin` polls that file and reloads the CMake project; a token already there when the project opens is ignored (reload by hand then). After every sync the plugin also makes CLion re-read `ReflectionCache/`, so new `REFLECTION_BODY_*` macros resolve. `--sync` does a single pass and exits. New `Editor/*.cpp` files still have to be added to `Editor/CMakeLists.txt` by hand.
+
+```bash
+Python/venv-linux/bin/python PythonTools/PluWatch.py --editor        # or --runtime; asks without either
+# Build the plugin (needs JDK 25, e.g. the one bundled with CLion), then in CLion:
+# Settings → Plugins → Install Plugin from Disk → Tools/ClionPlugin/build/distributions/*.zip
+cd Tools/ClionPlugin && JAVA_HOME=~/.local/share/JetBrains/Toolbox/apps/clion/jbr ./gradlew buildPlugin
+# Tests
+Python/venv-linux/bin/python -m unittest discover -s PythonTools/Tests
+```
+
+The generator holds `ReflectionCache/.generator.lock` while it runs (`GeneratorLock.py`), so a build and PluWatch can run it at the same time.
 
 The Python venv used by the build system lives at `Python/venv-linux` (Linux) or `Python/venv-windows` (Windows). Requirements are auto-installed by CMake if `Python/requirements.txt` changes.
 

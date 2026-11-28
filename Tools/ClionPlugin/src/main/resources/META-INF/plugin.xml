@@ -1,0 +1,12 @@
+<idea-plugin>
+    <id>com.plutex.pluwatch</id>
+    <name>PluWatch Reload</name>
+    <vendor>Plutex</vendor>
+    <description><![CDATA[Reloads the CMake project when PluEngine's PluWatch reports that the set of
+        source or generated files has changed.]]></description>
+    <depends>com.intellij.modules.platform</depends>
+    <extensions defaultExtensionNs="com.intellij">
+        <postStartupActivity implementation="com.plutex.pluwatch.PluWatchStartup"/>
+        <notificationGroup id="PluWatch" displayType="BALLOON"/>
+    </extensions>
+</idea-plugin>
