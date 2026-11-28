@@ -258,7 +258,8 @@ void Plu::VulkanGraphicsController::Init()
         CreateLogicalDeviceAndQueues();
         CreateAllocator();
         CreateSurface();
-        CreateSurface();
+        CreateSwapchain();
+        CreateSwapchainImageViews();
 
         PLU_CORE_INFO("Initialized Vulkan Graphics API");
         mIsReadyToRender.store(true);

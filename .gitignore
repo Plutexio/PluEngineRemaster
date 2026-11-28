@@ -9,6 +9,7 @@ cmake-build-dist-*/
 .directory
 vcpkg/
 PythonTools/__pycache__
+PythonTools/Tests/__pycache__/
 .vs/
 /Dist
 .idea/shelf
