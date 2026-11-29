@@ -4,6 +4,8 @@
 
 #ifndef PLUENGINE_SCENEMANAGER_H
 #define PLUENGINE_SCENEMANAGER_H
+#include <optional>
+
 #include "PluEngine/Core.h"
 #include "PluEngine/Core/Objects/EngineObject.h"
 #include "SceneManager.generated.h"
@@ -75,6 +77,12 @@ namespace Plu
             PendingAttachment();
         };
         DynamicArray<PendingAttachment> mPendingAttachments;
+
+        std::optional<String> mPendingWorldURL;
+
+        // Whether `URL` names a registered scene whose asset exists. Logs an error when it does not.
+        bool CanLoadScene(const String& URL);
+
         void ResolvePendingAttachments(const TUsePointer<SceneWorld>& sceneWorld);
 
         void DeserializeWorldComponent(DeserializationContext* dc, const JSON& j, TUsePointer<WorldComponent> parentComponent, TUsePointer<GameObject> parentObject);
@@ -117,6 +125,11 @@ namespace Plu
         //Utils
         void DisconnectFromWorld();
         bool ConnectToWorld(String URL, bool startPlayOnLoad = true); //URL can be SceneName or IP address
+        // Connects once the current frame is over; the last request of a frame wins. For game code,
+        // which asks from inside a tick or an input action of the world that is to be destroyed.
+        void RequestConnectToWorld(const String& URL);
+        // Called by Application at the end of the frame.
+        void ProcessPendingConnect();
         bool IsAnySceneOpen();
         void RegisterSceneInfo(TUsePointer<SceneInfo> sceneInfo);
         void LoadGameObjectFromJSON(TUsePointer<SceneWorld> sceneWorld, JSON j);
@@ -161,6 +174,7 @@ namespace Plu
     PLU_FUNCTION()
     PLUGAMEPLAY_API TUsePointer<SceneWorld> GetCurrentWorld();
 
+    // Deferred to the end of the frame: until then the current world stays alive and current.
     PLU_FUNCTION()
     PLUGAMEPLAY_API void ConnectToWorld(const String &URL);
 }

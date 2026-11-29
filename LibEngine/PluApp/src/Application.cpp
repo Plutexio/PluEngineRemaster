@@ -35,6 +35,7 @@
 #include "PluEngine/ThreadPool/ThreadPool.h"
 #include "PluEngine/Core/Reflection/TypeTraits.h"
 #include "PluEngine/Render/GraphicsAPIController.h"
+#include "PluEngine/Render/Shaders/ShaderManager.h"
 #include "PluEngine/Vulkan/VulkanGraphicsController.h"
 
 extern void InitPluCoreReflection();
@@ -123,7 +124,7 @@ namespace Plu
         mApplicationInfo.AppWindow->GetObjectEventDispatcher()->Subscribe("WindowCloseRequested", [this](void*) {
             OnRequestedWindowClose(mApplicationInfo.AppWindow);
         });
-        mApplicationInfo.AppInputBackend = mApplicationInfo.AppInputManager->GetInputBackend().GetRaw();
+        mApplicationInfo.AppInputBackend = mApplicationInfo.AppInputManager->GetInputBackend();
         mApplicationInfo.AppInputManager->GetInputBackend()->Init();
         //mApplicationInfo.AppPlatform->SpawnConsoleWindow();
 
@@ -188,7 +189,7 @@ namespace Plu
             mApplicationInfo.AppWindowsManager->ProcessPendingWindows();
             {
                 PLU_PROFILE_SCOPE("Input Update");
-                if (mApplicationInfo.AppWindowsManager->IsAnyWindowFocused()) mApplicationInfo.AppInputManager->GetInputBackend()->Update();
+                mApplicationInfo.AppInputManager->Update(mApplicationInfo.AppWindowsManager->IsAnyWindowFocused());
             }
             {
                 PLU_PROFILE_SCOPE("App OnTick");
@@ -204,8 +205,11 @@ namespace Plu
             }
             {
                 PLU_PROFILE_SCOPE("Input EndFrame");
-                mApplicationInfo.AppInputManager->GetInputBackend()->EndFrame();
+                mApplicationInfo.AppInputManager->EndFrame();
             }
+            // Exit wins over travel: there is no point in loading a world for a game that is ending.
+            if (mGameExitRequested) ProcessGameExitRequest();
+            else if (mApplicationInfo.AppScenesManager) mApplicationInfo.AppScenesManager->ProcessPendingConnect();
             mApplicationInfo.AppWindowsManager->ProcessClosingWindows();
             {
                 PLU_PROFILE_SCOPE("Main Frame Pacing");
@@ -231,6 +235,8 @@ namespace Plu
     {
         PLU_TIMER_START("EngineEnd");
         OnShutdown();
+        // Missing when initialization failed early.
+        if (mApplicationInfo.AppInputManager) mApplicationInfo.AppInputManager->Shutdown();
         mApplicationInfo.AppWindowsManager->Shutdown();
         mApplicationInfo.AppPlatform->Shutdown();
     }
@@ -266,10 +272,26 @@ namespace Plu
 
     void Application::EndGame()
     {
+        mGameExitRequested = false;
         if (!mApplicationInfo.Client) return;
-        if (mApplicationInfo.AppInputManager) mApplicationInfo.AppInputManager->ClearInputSink();
+        if (mApplicationInfo.AppInputManager) mApplicationInfo.AppInputManager->ClearGameClient();
         mObjectManager->DestroyObject(*mApplicationInfo.Client->GetEngineObjectHandle());
         mApplicationInfo.Client = nullptr;
+        // Again: the objects destroyed above may have asked to exit on their way out.
+        mGameExitRequested = false;
+    }
+
+    void Application::RequestGameExit()
+    {
+        mGameExitRequested = true;
+    }
+
+    void Application::ProcessGameExitRequest()
+    {
+        if (!mGameExitRequested) return;
+        PLU_PROFILE_SCOPE("Process Game Exit");
+        mGameExitRequested = false;
+        OnRequestedGameExit();
     }
 
     void Application::DispatchWindowClose(TUsePointer<IWindow> window)
@@ -351,6 +373,10 @@ namespace Plu
         mApplicationInfo.AppWindowsManager = mObjectManager->CreateObject(WindowsManager::GetStaticClass());
         mApplicationInfo.AppWindowsManager->Initialize(&mApplicationInfo);
 
+        mApplicationInfo.AppShaderManager = mObjectManager->CreateObject(ShaderManager::GetStaticClass());
+        mApplicationInfo.AppShaderManager->Init(&mApplicationInfo);
+        mApplicationInfo.AppShaderManager->CompileShader("/home/Plutex/CLionProjects/PluEngine/EngineAssets/Shaders/basicTriangle.slang");
+
         AnimationGraphVariableFactory::RegisterBuiltInTypes();
         ParticleParameterFactory::RegisterBuiltInTypes();
 
@@ -378,6 +404,6 @@ namespace Plu
 
     void ExitGame()
     {
-        gApplication->OnRequestedGameExit();
+        if (gApplication) gApplication->RequestGameExit();
     }
 }

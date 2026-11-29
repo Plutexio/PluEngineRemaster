@@ -262,19 +262,25 @@ struct KeyboardState
 {
     ButtonState keys[static_cast<int>(Key::Count)] = {};
 
+    // Released for Key::Unknown and Key::Count, which index no key.
+    [[nodiscard]] ButtonState GetState(Key key) const
+    {
+        return key < Key::Count ? keys[static_cast<int>(key)] : ButtonState::Released;
+    }
+
     [[nodiscard]] bool IsDown(Key key) const
     {
-        auto s = keys[static_cast<int>(key)];
+        auto s = GetState(key);
         return s == ButtonState::Pressed || s == ButtonState::Held;
     }
 
     [[nodiscard]] bool JustPressed(Key key) const
     {
-        return keys[static_cast<int>(key)] == ButtonState::Pressed;
+        return GetState(key) == ButtonState::Pressed;
     }
 
     [[nodiscard]] bool JustReleased(Key key) const
     {
-        return keys[static_cast<int>(key)] == ButtonState::JustReleased;
+        return GetState(key) == ButtonState::JustReleased;
     }
 };

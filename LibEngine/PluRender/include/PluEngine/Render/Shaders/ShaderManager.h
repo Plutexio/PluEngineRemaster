@@ -21,15 +21,14 @@ namespace Plu
         REFLECTION_BODY_SHADERMANAGER()
     private:
         ApplicationInfo* mAppInfo = nullptr;
-        Slang::ComPtr<slang::IGlobalSession> mSlangGlobalSession;
-        DynamicArray<slang::TargetDesc> mSlangTargets;
-        DynamicArray<slang::CompilerOptionEntry> mSlangCompilerOptions;
-        Slang::ComPtr<slang::ISession> mSlangSession;
     public:
         ShaderManager();
         ~ShaderManager() override;
 
         void Init(ApplicationInfo* appInfo);
+
+        //No thread lock, can call from every thread
+        void CompileShader(Path slangShaderPath);
     };
 }
 

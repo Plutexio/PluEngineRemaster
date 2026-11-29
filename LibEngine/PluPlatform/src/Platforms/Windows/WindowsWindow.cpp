@@ -17,7 +17,7 @@
 
 #include "imgui.h"
 #include "imgui_internal.h"
-#include "PluEngine/Platform/WinAPIInputBackend.h"
+#include "PluEngine/Platforms/Windows/WinAPIInputBackend.h"
 
 extern IMGUI_IMPL_API LRESULT ImGui_ImplWin32_WndProcHandlerEx(HWND hWnd, UINT msg, WPARAM wParam, LPARAM lParam, ImGuiIO& io);
 
@@ -132,7 +132,8 @@ namespace Plu {
                 return imgui;
             }
         }
-        if (window->HasWindowFocus()) dynamic_cast<WinAPIInputBackend*>(window->mApplicationInfo->AppInputBackend)->FeedMessage(uMsg, wParam, lParam);
+        if (window->HasWindowFocus() && window->mApplicationInfo && window->mApplicationInfo->AppInputBackend)
+            DynamicCast<WinAPIInputBackend>(window->mApplicationInfo->AppInputBackend)->FeedMessage(uMsg, wParam, lParam);
         switch (uMsg) {
         case WM_CLOSE:
             // Deferred: don't close here. The app may want to confirm (unsaved assets) before
@@ -457,8 +458,7 @@ namespace Plu {
         // drag-look "snap back". SDL avoids this via relative-motion state; WinAPI diffs positions.
         if (mApplicationInfo && mApplicationInfo->AppInputBackend)
         {
-            if (PlatformInputBackend* backend = mApplicationInfo->AppInputBackend)
-                backend->ResyncMousePosition();
+            mApplicationInfo->AppInputBackend->ResyncMousePosition();
         }
     }
 

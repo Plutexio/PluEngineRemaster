@@ -44,6 +44,8 @@ Plu::Controller::~Controller()
 void Plu::Controller::Possess(TUsePointer<Puppet> puppet)
 {
 	PLU_ASSERT(puppet, "Puppet is invalid on Possess!")
+	// The old puppet gets no release events from now on, so held keys would stay held.
+	if (mPossessedPuppet && !(mPossessedPuppet == puppet)) mPossessedPuppet->GetInputHandler()->ResetState();
 	mPossessedPuppet = puppet;
 	puppet->mController = This();
 	puppet->OnPossessed(This());
@@ -53,6 +55,7 @@ void Plu::Controller::Possess(TUsePointer<Puppet> puppet)
 void Plu::Controller::Unpossess()
 {
 	if (!mPossessedPuppet) return;
+	mPossessedPuppet->GetInputHandler()->ResetState();
 	mPossessedPuppet->OnUnpossessed();
 	mPossessedPuppet = nullptr;
 }

@@ -125,6 +125,8 @@ if you need frame-rate independent damping, do not build it out of these.
 | `PathW GetEngineResourcesDir()` | Katalog zasobów silnika (`PLU_PROJECT_ROOT` w dev, obok exe w dystrybucji). |
 | `PathW GetExePath()` | Pełna ścieżka do bieżącego pliku wykonywalnego (Win/Linux). `inline`. |
 | `Path GetSystemUserPath()` | Katalog domowy użytkownika (`HOME` / `USERPROFILE`). |
+| `Path GetSystemTempDir()` | System directory for temporary files, no trailing separator. Linux: `TMPDIR` if set and absolute, otherwise `/tmp`; Windows: `GetTempPathW`. Does not create anything — callers add their own subdirectory. |
+| `UInt64 GetFileEditTime(const Path&)` / `(const PathW&)` | Last modification time of a file or directory (symlinks followed), nanoseconds since the Unix epoch; `0` if it cannot be read (missing file, no access). Thread-safe. Resolution is the file system's (100 ns on Windows), so compare values instead of expecting exact nanoseconds. |
 
 ## Disk I/O — `PluEngine/Managers/DiskManager.h` (`namespace Plu`)
 
@@ -424,7 +426,7 @@ okno główne: manager je zna, ale nigdy nie niszczy — jego zamknięcie kończ
 | `TUsePointer<IWindow> WindowsManager::RequestNewWindow(const WindowProperties&)` | Tworzy obiekt okna od razu (id i wskaźnik są od razu użyteczne), ale okno OS powstaje dopiero w `ProcessPendingWindows()` na początku następnej klatki. |
 | `void WindowsManager::RequestCloseWindow(UInt32)` / `bool IsWindowClosing(UInt32)` | Odroczone zamknięcie: okno natychmiast przestaje dostawać klatki, niszczone jest w `ProcessClosingWindows()` po potwierdzeniu render threadu. Okno 0 jest ignorowane. |
 | `TUsePointer<IWindow> WindowsManager::GetWindow(UInt32)` / `GetMainWindow()` / `GetWindows()` / `GetWindowsAmount()` | Wyszukiwanie po id silnika (również wśród okien dopiero zamówionych). |
-| `bool WindowsManager::IsAnyWindowFocused()` | Czy którekolwiek okno silnika ma fokus — tym warunkowany jest update inputu. |
+| `bool WindowsManager::IsAnyWindowFocused()` | Whether any engine window has focus. Passed to `InputManager::Update()` every frame: without focus everything held is released and the game gets no input. |
 | `UInt32 IWindow::GetWindowID()` | **Id silnika** (monotoniczny licznik z `PlutexCreateWindow`), nie id platformy. Okno główne = 0. Id SDL: `SDLWindow::GetSDLWindowID()`. |
 | `IVec2 IWindow::GetWindowPosition()` / `SetWindowPosition(IVec2)` | Pozycja lewego górnego rogu na pulpicie — do zapisu układu okien. |
 | `WindowProperties::Position` / `Resizable` / `InitImGui` | Pozycja (`{-1,-1}` = wyśrodkuj), czy okno da się skalować, czy `WindowsManager` ma mu stworzyć kontekst ImGui. |

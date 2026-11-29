@@ -23,6 +23,14 @@ namespace Plu
 
 	PLUCORE_API Path GetSystemUserPath();
 
+	// System directory for temporary files, without a trailing separator (unless it is a root).
+	PLUCORE_API Path GetSystemTempDir();
+
+	// Last modification time of a file (symlinks are followed) in nanoseconds since the Unix epoch,
+	// 0 when it cannot be read, e.g. the file does not exist. Safe to call from any thread.
+	PLUCORE_API UInt64 GetFileEditTime(const Path& path);
+	PLUCORE_API UInt64 GetFileEditTime(const PathW& path);
+
 
 	PLU_FUNCTION()
 	PLUCORE_API Vec3 GetForwardVector(Vec3 rot);

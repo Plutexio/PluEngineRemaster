@@ -9,6 +9,7 @@
 #include <SDL3/SDL.h>
 #include <SDL3/SDL_vulkan.h>
 
+#include "PluEngine/Platforms/Linux/SDLInputBackend.h"
 #include "PluEngine/Platforms/Linux/SdlWindow.h"
 #include "PluEngine/FrameDemand.h"
 #include "PluEngine/Timer.h"
@@ -33,6 +34,12 @@ namespace Plu
 		PLU_PROFILE_SCOPE("SDLPlatform::PollEvents");
 		SDL_Event e;
 		while (SDL_PollEvent(&e)) {
+			// Fed from here and not from the window: gamepad events belong to no window. Events can
+			// arrive before the app has built its input manager, hence the check.
+			if (mApplicationInfo && mApplicationInfo->AppInputBackend) {
+				DynamicCast<SDLInputBackend>(mApplicationInfo->AppInputBackend)->FeedEvent(e);
+			}
+
 			// Any OS event may change what is on screen. A bare pointer move usually does not, so
 			// it only asks for probe frames (the UI decides whether anything changed). The wake
 			// event is excluded: whoever pushed it has already stated what it needs.

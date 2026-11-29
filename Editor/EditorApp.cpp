@@ -222,13 +222,14 @@ void Plu::PluEditor::OnImGuiRender()
             mEditorAppContext->EditorScenesManager->ExitPIE();
             EndGame();
             mEditorAppContext->PIEFullscreen = false;
+            gApplicationInfo->AppWindow->UpdateImGui = true;
             gApplicationInfo->AppWindow->SetCursorVisibility(true);
         }
         return;
     }
     if (gEditorAppContext->EditorScenesManager->IsInPIE()) {
         if (mApplicationInfo.AppInputManager->GetInputBackend()->GetKeyboard().IsDown(Key::F8)) {
-            mApplicationInfo.AppInputManager->GetInputBackend()->NotifyGameAboutInput = false;
+            mApplicationInfo.AppInputManager->NotifyGameAboutInput = false;
             gApplicationInfo->AppWindow->SetCursorVisibility(true);
             gApplicationInfo->AppWindow->UpdateImGui = true;
         }
@@ -237,7 +238,7 @@ void Plu::PluEditor::OnImGuiRender()
             EndGame();
             gApplicationInfo->AppWindow->SetCursorVisibility(true);
             gApplicationInfo->AppWindow->UpdateImGui = true;
-            gApplicationInfo->AppInputManager->GetInputBackend()->NotifyGameAboutInput = true;
+            gApplicationInfo->AppInputManager->NotifyGameAboutInput = true;
         }
     }
     if (EditorWindowInfo* mainWindowInfo = mEditorAppContext->EditorWindowsManager->GetWindowInfo(0)) {
@@ -758,8 +759,10 @@ void Plu::PluEditor::OnRequestedGameExit()
     if (!mEditorAppContext->EditorScenesManager->IsInPIE()) return;
     mEditorAppContext->EditorScenesManager->ExitPIE();
     EndGame();
+    mEditorAppContext->PIEFullscreen = false;
     gApplicationInfo->AppWindow->UpdateImGui = true;
     mApplicationInfo.AppWindow->SetCursorVisibility(true);
+    mApplicationInfo.AppInputManager->NotifyGameAboutInput = true;
 }
 
 void Plu::PluEditor::OnRequestedWindowClose(TUsePointer<IWindow> window)

@@ -15,6 +15,8 @@
 #define NOMINMAX
 #define WIN32_LEAN_AND_MEAN
 	#include <windows.h>
+#else
+	#include <sys/stat.h>
 #endif
 
 namespace
@@ -139,6 +141,85 @@ Plu::Path Plu::GetSystemUserPath()
 
 	String pathS(home);
 	return pathS;
+}
+
+Plu::Path Plu::GetSystemTempDir()
+{
+#if defined(PLU_PLATFORM_WINDOWS)
+
+	// GetTempPathW never returns more than MAX_PATH + 1 characters, terminator not included.
+	wchar_t buffer[MAX_PATH + 2];
+	DWORD length = GetTempPathW(MAX_PATH + 2, buffer);
+
+	if (length == 0 || length >= MAX_PATH + 2) {
+		throw std::runtime_error("GetTempPathW failed");
+	}
+
+	// The result always ends with a separator; keep it only for a drive root ("C:\").
+	if (length > 3 && buffer[length - 1] == L'\\') {
+		buffer[length - 1] = L'\0';
+	}
+
+	return String::FromWide(buffer);
+
+#elif defined(PLU_PLATFORM_LINUX)
+
+	// A relative TMPDIR would depend on the working directory, so only an absolute one counts.
+	const char* tempDir = getenv("TMPDIR");
+	if (!tempDir || tempDir[0] != '/') return "/tmp";
+
+	String path(tempDir);
+	while (path.Length() > 1 && path[path.Length() - 1] == '/') {
+		path = path.Substring(0, path.Length() - 1);
+	}
+	return path;
+
+#endif
+}
+
+UInt64 Plu::GetFileEditTime(const Path& path)
+{
+#if defined(PLU_PLATFORM_WINDOWS)
+
+	return GetFileEditTime(PathW(path.ToString().ToWide()));
+
+#elif defined(PLU_PLATFORM_LINUX)
+
+	struct stat info{};
+	// A time before 1970 has no representation here.
+	if (stat(path.CStr(), &info) != 0 || info.st_mtim.tv_sec < 0) return 0;
+
+	return static_cast<UInt64>(info.st_mtim.tv_sec) * 1'000'000'000ull + static_cast<UInt64>(info.st_mtim.tv_nsec);
+
+#endif
+}
+
+UInt64 Plu::GetFileEditTime(const PathW& path)
+{
+#if defined(PLU_PLATFORM_WINDOWS)
+
+	// Opened rather than queried by name, so that a symlink gives the time of its target. Zero access
+	// rights are enough for the times and work on files other processes hold open; the backup flag
+	// makes it work for directories.
+	HANDLE file = CreateFileW(path.CStr(), 0, FILE_SHARE_READ | FILE_SHARE_WRITE | FILE_SHARE_DELETE, nullptr,
+		OPEN_EXISTING, FILE_FLAG_BACKUP_SEMANTICS, nullptr);
+	if (file == INVALID_HANDLE_VALUE) return 0;
+
+	FILETIME writeTime{};
+	const bool success = ::GetFileTime(file, nullptr, nullptr, &writeTime);
+	CloseHandle(file);
+	if (!success) return 0;
+
+	// FILETIME counts 100 ns ticks since 1601-01-01.
+	constexpr UInt64 unixEpochTicks = 116444736000000000ull;
+	const UInt64 ticks = (static_cast<UInt64>(writeTime.dwHighDateTime) << 32) | writeTime.dwLowDateTime;
+	return ticks > unixEpochTicks ? (ticks - unixEpochTicks) * 100ull : 0;
+
+#elif defined(PLU_PLATFORM_LINUX)
+
+	return GetFileEditTime(Path(path.ToString().ToNarrow()));
+
+#endif
 }
 
 Vec3 Plu::GetForwardVector(Vec3 rot)

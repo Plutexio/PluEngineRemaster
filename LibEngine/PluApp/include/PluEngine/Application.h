@@ -18,7 +18,10 @@ namespace Plu
     class PLUAPP_API Application
     {
     private:
+        bool mGameExitRequested = false;
+
         void ShutdownEnter();
+        void ProcessGameExitRequest();
     protected:
         TOwningPointer<EngineObjectManager> mObjectManager;
         ApplicationInfo mApplicationInfo;
@@ -53,6 +56,10 @@ namespace Plu
         virtual void OnIdleTick(float deltaTime) {}
         // True while the app must produce every frame regardless of demand (a running game).
         virtual bool WantsContinuousFrames() { return false; }
+
+        // Ends the game once the current frame is over. Game code asks for it from inside a tick or
+        // an input action, where destroying the world would pull it from under its own loop.
+        void RequestGameExit();
 
         virtual void OnRequestedGameExit() = 0;
         virtual void OnRequestedWindowClose(TUsePointer<IWindow> window) = 0;

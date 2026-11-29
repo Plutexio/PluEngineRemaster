@@ -189,6 +189,15 @@ void Plu::SceneManager::DisconnectFromWorld()
 	}
 }
 
+bool Plu::SceneManager::CanLoadScene(const String& URL)
+{
+	const TUsePointer<SceneInfo>* sceneInfo = mRegisteredScenesByURL.Find(URL);
+	// "Overlay" is registered without an info.
+	if (sceneInfo && *sceneInfo && mAssetManager->GetAssetDescriptor((*sceneInfo)->Uuid.getUUID())) return true;
+	PLU_CORE_ERROR("No scene with URL {}", URL.CStr());
+	return false;
+}
+
 bool Plu::SceneManager::ConnectToWorld(String URL, bool startPlayOnLoad)
 {
 #ifdef PLU_ENGINE_EDITOR_BUILD
@@ -199,23 +208,42 @@ bool Plu::SceneManager::ConnectToWorld(String URL, bool startPlayOnLoad)
     }
 	if (GetCurrentWorldName() == URL) return false;
     if (IsInPIE()) {
-    	if (!mRegisteredScenesByURL.Contains(URL)) {
-    		PLU_CORE_ERROR("No scene with URL {}", URL.CStr());
-    		return false;
-    	}
+    	if (!CanLoadScene(URL)) return false;
     	UnloadScene(mActivePIEScene);
     	LoadScene(URL, &mActivePIEScene, true);
     	return true;
     }
+    // Unloaded even when the scene cannot be loaded: a scene viewport opened on it must not end up
+    // editing the previous scene under the new one's name.
+    const bool canLoad = CanLoadScene(URL);
     UnloadScene(GetCurrentWorld());
+    if (!canLoad) return false;
     LoadScene(URL, &mActiveScene, startPlayOnLoad);
     return true;
 #else
     if (GetCurrentWorldName() == URL) return false;
+    if (!CanLoadScene(URL)) return false;
     UnloadScene(GetCurrentWorld());
     LoadScene(URL, &mActiveScene);
     return true;
 #endif
+}
+
+void Plu::SceneManager::RequestConnectToWorld(const String& URL)
+{
+	mPendingWorldURL = URL;
+}
+
+void Plu::SceneManager::ProcessPendingConnect()
+{
+	if (!mPendingWorldURL) return;
+	PLU_PROFILE_SCOPE("Process Pending Connect");
+	// Taken out first: the world being loaded may already ask for another one.
+	const String url = *mPendingWorldURL;
+	mPendingWorldURL.reset();
+	// A game must not lose its world over a wrong name.
+	if (!CanLoadScene(url)) return;
+	ConnectToWorld(url);
 }
 
 bool Plu::SceneManager::IsAnySceneOpen()
@@ -238,6 +266,7 @@ bool Plu::SceneManager::EnterPIE()
 {
 	if (mIsInPIE) return false;
 	PLU_PROFILE_SCOPE("PIE Enter");
+	mPendingWorldURL.reset();
 	mIsInPIE = true;
 	UnloadOverlayScene();
 	// The PIE world is duplicated from the editor world in memory. It used to go through the scene
@@ -256,6 +285,9 @@ void Plu::SceneManager::ExitPIE()
 	PLU_PROFILE_SCOPE("PIE Exit");
 	mIsInPIE = false;
 	UnloadScene(mActivePIEScene);
+	// The game's request must not outlive it: outside PIE it would replace the edited scene. Dropped
+	// after the unload, because the objects destroyed there may ask too.
+	mPendingWorldURL.reset();
 	ICamera* cameraToViewInEditor = nullptr;
 	DispatchEvent("EditorCameraWanted", &cameraToViewInEditor);
 	mEditorCamera = cameraToViewInEditor;
@@ -289,7 +321,7 @@ Plu::TUsePointer<Plu::SceneWorld> Plu::GetCurrentWorld()
 
 void Plu::ConnectToWorld(const String &URL) {
 	if (!gSceneManager) return;
-	gSceneManager->ConnectToWorld(URL);
+	gSceneManager->RequestConnectToWorld(URL);
 }
 
 // Reflected properties land in the flat "fields" array written by TypeSerializer<TypeInfo*>, so a

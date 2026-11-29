@@ -1,135 +1,83 @@
-#pragma once
-#include "PluEngine/Core/InputInfo.h"
-#include "PluEngine/Core/InputSink.h"
-#include <array>
-
-// ============================================================
-//  PLATFORM INPUT BACKEND  –  abstract interface
 //
-//  Usage per frame:
-//      backend->BeginFrame();          // pump OS events
-//      backend->Update();              // advance button states
-//      auto& kb  = backend->GetKeyboard();
-//      auto& ms  = backend->GetMouse();
-//      auto& pad = backend->GetController(0);
-//      ...
-//      backend->EndFrame();            // flush one-frame states
-// ============================================================
+// Created by Plutex on 11/29/26.
+//
+
+#ifndef PLUENGINE_PLATFORMINPUTBACKEND_H
+#define PLUENGINE_PLATFORMINPUTBACKEND_H
+
+#include "PluSTL/PluSTL_FWD.h"
+#include "PluEngine/Core.h"
+#include "PluEngine/Core/InputInfo.h"
+#include "PluEngine/Core/Objects/EngineObject.h"
+#include "PlatformInputBackend.generated.h"
 
 namespace Plu
 {
-    class InputManager;
     class IWindow;
+
+    inline constexpr int kMaxControllers = 4;
+
+    // Only collects the state of the devices. Delivering it to the game is InputManager's job.
+    PLU_CLASS(Abstract)
+    class PLUPLATFORM_API PlatformInputBackend : public EngineObject
+    {
+        REFLECTION_BODY_PLATFORMINPUTBACKEND()
+    private:
+        TUsePointer<IWindow> mWindow;
+
+        bool mMousePositionStale = true;
+        bool mMouseCaptured = false;
+        bool mMouseCentered = false;
+
+        void ReleaseAll();
+    protected:
+        KeyboardState mKeyboard{};
+        MouseState mMouse{};
+        GenericController mControllers[kMaxControllers]{};
+
+        [[nodiscard]] TUsePointer<IWindow> GetWindow() const;
+
+        // Reads the devices into mKeyboard, mMouse and mControllers.
+        virtual void PollDevices() = 0;
+        virtual void ApplyRumble(int index, float low, float high) = 0;
+        virtual void ApplyMouseCapture(bool captured) = 0;
+    public:
+        explicit PlatformInputBackend() = default;
+        ~PlatformInputBackend() override = default;
+
+        virtual bool Init() = 0;
+        // Must run before the platform shuts down.
+        virtual void Shutdown() = 0;
+
+        // Call every frame, focused or not: losing focus releases everything that was held.
+        void Update(bool hasFocus);
+        // Resets the per-frame deltas (scroll).
+        void EndFrame();
+
+        [[nodiscard]] const KeyboardState& GetKeyboard() const;
+        [[nodiscard]] const MouseState& GetMouse() const;
+        [[nodiscard]] const GenericController& GetController(int index) const;
+        // Null when no controller is connected.
+        [[nodiscard]] const GenericController* GetFirstConnected() const;
+
+        // Motor strengths in [0, 1].
+        void SetRumble(int index, float low, float high);
+
+        void SetMouseCaptured(bool captured);
+        [[nodiscard]] bool IsMouseCaptured() const;
+
+        void SetMouseCentered(bool centered);
+        [[nodiscard]] bool IsMouseCentered() const;
+
+        // Makes the next delta count from the cursor's current position. Call after warping it.
+        virtual void ResyncMousePosition() = 0;
+
+        // The window mouse positions are relative to.
+        void SetWindow(const TUsePointer<IWindow>& window);
+
+        // Advances a button by one frame.
+        static void TickState(ButtonState& state, bool isPhysicallyDown);
+    };
 }
 
-static constexpr int kMaxControllers = 4;
-
-class PlatformInputBackend
-{
-public:
-    virtual ~PlatformInputBackend() = default;
-
-    // ---------------------------------------------------------
-    //  Lifecycle
-    // ---------------------------------------------------------
-
-    /// Called once after construction – initialise platform APIs.
-    virtual bool Init()        = 0;
-
-    /// Called once before destruction – release platform resources.
-    virtual void Shutdown()    = 0;
-
-    /// Pump OS event queue (call at the START of each frame).
-    virtual void BeginFrame()  = 0;
-
-    /// Advance ButtonState machine (Pressed→Held, JustReleased→Released).
-    /// Call AFTER BeginFrame, BEFORE reading state.
-    virtual void Update()      = 0;
-
-    /// Reset per-frame delta data (scroll, mouse delta, etc.).
-    /// Call at the END of each frame.
-    virtual void EndFrame()    = 0;
-
-    // ---------------------------------------------------------
-    //  State accessors (read-only for consumers)
-    // ---------------------------------------------------------
-
-    [[nodiscard]] virtual const KeyboardState&   GetKeyboard()                         const = 0;
-    [[nodiscard]] virtual const MouseState&      GetMouse()                            const = 0;
-
-    /// Returns a generic controller slot (0 – kMaxControllers-1).
-    [[nodiscard]] virtual const GenericController& GetController(int index)            const = 0;
-
-    /// Convenience: returns the first connected controller, or nullptr.
-    [[nodiscard]] const GenericController* GetFirstConnected() const
-    {
-        for (int i = 0; i < kMaxControllers; ++i)
-            if (GetController(i).connected)
-                return &GetController(i);
-        return nullptr;
-    }
-
-    // ---------------------------------------------------------
-    //  Rumble
-    // ---------------------------------------------------------
-
-    /// Set rumble motors for a controller slot, values in [0, 1].
-    virtual void SetRumble(int index, float low, float high) = 0;
-
-    // ---------------------------------------------------------
-    //  Mouse mode
-    // ---------------------------------------------------------
-
-    /// Lock cursor to window center and hide it (FPS-style).
-    virtual void SetMouseCaptured(bool captured) = 0;
-    [[nodiscard]] virtual bool IsMouseCaptured() const = 0;
-
-    virtual void SetMouseCentered(bool centered) = 0;
-    [[nodiscard]] virtual bool IsMouseCentered() const = 0;
-
-    bool NotifyGameAboutInput = true;
-
-    /// Re-baseline the stored mouse position to the OS cursor's current location so the next
-    /// frame's delta is measured from here. Call after externally warping the cursor (e.g. an
-    /// editor drag-look that recenters the cursor), otherwise backends that diff absolute
-    /// positions count the warp itself as motion and the view snaps back. No-op on backends
-    /// that read OS relative-motion state (SDL).
-    virtual void ResyncMousePosition() {}
-
-private:
-    friend class Plu::InputManager;
-    Plu::InputSink mInputSink;
-    Plu::TUsePointer<Plu::IWindow> mWindow;
-protected:
-    // Gameplay's input callbacks. Empty until InputManager wires them, so every notification
-    // site checks it first.
-    const Plu::InputSink& GetInputSink() const
-    {
-        return mInputSink;
-    }
-    Plu::TUsePointer<Plu::IWindow> GetWindow()
-    {
-        return mWindow;
-    }
-    // ---------------------------------------------------------
-    //  Shared helper: advance a single ButtonState each frame
-    // ---------------------------------------------------------
-    static void TickState(ButtonState& state, bool isPhysicallyDown)
-    {
-        switch (state)
-        {
-            case ButtonState::Released:
-                if (isPhysicallyDown) state = ButtonState::Pressed;
-                break;
-            case ButtonState::Pressed:
-                state = isPhysicallyDown ? ButtonState::Held : ButtonState::JustReleased;
-                break;
-            case ButtonState::Held:
-                if (!isPhysicallyDown) state = ButtonState::JustReleased;
-                break;
-            case ButtonState::JustReleased:
-                state = isPhysicallyDown ? ButtonState::Pressed : ButtonState::Released;
-                break;
-        }
-    }
-};
+#endif //PLUENGINE_PLATFORMINPUTBACKEND_H

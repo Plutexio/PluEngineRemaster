@@ -20,32 +20,44 @@ void Plu::GameLocalPlayer::Init(const TUsePointer<SceneManager> &sceneManager, U
 	mLocalPlayerIndex = id;
 }
 
+Plu::TUsePointer<Plu::Controller> Plu::GameLocalPlayer::FindController() const
+{
+	if (!mScenesManager) return nullptr;
+	TUsePointer<SceneWorld> world = mScenesManager->GetCurrentWorld();
+	if (!world) return nullptr;
+	// The current world may not be the player's: an overlay scene has no controller.
+	return world->GetControllerByID(mLocalPlayerIndex);
+}
+
+template<typename Update>
+void Plu::GameLocalPlayer::ForwardInput(Update&& update)
+{
+	TUsePointer<Controller> controller = FindController();
+	if (!controller) return;
+	TUsePointer<Puppet> puppet = controller->GetControllerPuppet();
+	update(*controller->GetInputHandler());
+
+	// The callback may have ended the game or possessed another puppet.
+	if (!controller || !puppet || !(controller->GetControllerPuppet() == puppet)) return;
+	update(*puppet->GetInputHandler());
+}
+
+void Plu::GameLocalPlayer::SyncInput(const KeyboardState& keyboard, const MouseState& mouse)
+{
+	ForwardInput([&](InputHandler& handler) { handler.SyncState(keyboard, mouse); });
+}
+
 void Plu::GameLocalPlayer::OnKeyboardKeyUpdate(Key key, ButtonState state)
 {
-	TUsePointer<Controller> controller = mScenesManager->GetCurrentWorld()->GetControllerByID(mLocalPlayerIndex);
-	InputHandler* controllerInputHandler = controller->GetInputHandler();
-	controllerInputHandler->UpdateKeyState(key, state);
-	TUsePointer<Puppet> puppet = controller->GetControllerPuppet();
-	if (!puppet) return;
-	puppet->GetInputHandler()->UpdateKeyState(key, state);
+	ForwardInput([&](InputHandler& handler) { handler.UpdateKeyState(key, state); });
 }
 
 void Plu::GameLocalPlayer::OnMouseKeyUpdate(MouseButton button, ButtonState state)
 {
-	TUsePointer<Controller> controller = mScenesManager->GetCurrentWorld()->GetControllerByID(mLocalPlayerIndex);
-	InputHandler* controllerInputHandler = controller->GetInputHandler();
-	controllerInputHandler->UpdateMouseKeyState(button, state);
-	TUsePointer<Puppet> puppet = controller->GetControllerPuppet();
-	if (!puppet) return;
-	puppet->GetInputHandler()->UpdateMouseKeyState(button, state);
+	ForwardInput([&](InputHandler& handler) { handler.UpdateMouseKeyState(button, state); });
 }
 
 void Plu::GameLocalPlayer::OnMouseUpdate(MouseState &newState)
 {
-	TUsePointer<Controller> controller = mScenesManager->GetCurrentWorld()->GetControllerByID(mLocalPlayerIndex);
-	InputHandler* controllerInputHandler = controller->GetInputHandler();
-	controllerInputHandler->UpdateMouseState(&newState);
-	TUsePointer<Puppet> puppet = controller->GetControllerPuppet();
-	if (!puppet) return;
-	puppet->GetInputHandler()->UpdateMouseState(&newState);
+	ForwardInput([&](InputHandler& handler) { handler.UpdateMouseState(&newState); });
 }

@@ -28,12 +28,17 @@
 #include "PluEngine/Gameplay/Scenes/SceneManager.h"
 #include "PluEngine/Platform/Window.h"
 #include "PluEngine/Core/Reflection/TypeTraits.h"
+#include "PluEngine/Render/Shaders/ShaderCacheAdapter.h"
 
 namespace Plu
 {
 	EditorProjectManager::EditorProjectManager()
 	{
 		mCurrentProjectPath = L"";
+
+		ShaderCacheAdapter::GetInstance()->BindRequestHandler([this]() -> Path {
+			return IsAnyProjectOpen() ? GetProjectCacheDirectory().ToNativeString().ToNarrow() : GetSystemTempDir().Append("PluEngine");
+		});
 	}
 
 	EditorProjectManager::~EditorProjectManager()
@@ -152,9 +157,6 @@ namespace Plu
 		}
 	}
 
-	// Turns a project *directory* into the .pluproject file inside it. Returns an empty path (and
-	// logs why) when the directory holds no unambiguous project file. Prefers <dir>/<dir>.pluproject
-	// — the layout CreateProject writes — before falling back to "the only .pluproject in here".
 	static PathW ResolveProjectFileInDirectory(const PathW& directory)
 	{
 		const PathW byConvention = directory / (directory.GetFilename() + PLU_PROJECT_EXT_W);
@@ -193,9 +195,6 @@ namespace Plu
 			PLU_ERROR("Project does not exist!");
 			return false;
 		}
-		// A project directory is accepted as well as the project file itself — --project and the
-		// launcher's recent list are routinely pointed at the folder, which otherwise failed the
-		// JSON load and left the caller retrying.
 		if (std::filesystem::is_directory(projectPath.CStr()))
 		{
 			PathW resolved = ResolveProjectFileInDirectory(projectPath);
@@ -228,14 +227,10 @@ namespace Plu
 		}
 		afterProjectJSON:
 
-		// UE-style collision channels: load the project's config (or defaults) before scenes
-		// initialize so PhysicsWorlds resolve profiles against it.
 		if (projectFileJSON.has_value() && projectFileJSON->contains("collisionConfig"))
 			ActiveCollisionConfig() = LoadCollisionConfig((*projectFileJSON)["collisionConfig"]);
 		else
 			ActiveCollisionConfig() = BuildDefaultCollisionConfig();
-		// Physics channels — before scenes initialize, so bodies get their project channels. A
-		// project without the file (new or older) gets just "Default".
 		PhysicsChannelsManager::GetInstance()->LoadFromJsonFile(GetPhysicsChannelsConfigPath());
 
 		CopyPythonBindsFile();
@@ -296,9 +291,6 @@ namespace Plu
 			mEditorAppContext->EditorViewportManager->CreateViewport(mApplicationInfo->AppAssetManager->GetAssetPath(mGameStartupSettings->EditorStartupScene->Uuid).ToString().ToWide(), SceneViewport::GetStaticClass());
 		}
 		mEditorAppContext->EditorPanelManager->AddPanel(AssetBrowserPanel::GetStaticClass());
-		// The saved window layout can only be put back now: viewports are assets (nothing resolves
-		// them before a project is open), and the panels this function just opened have to land in
-		// their saved window instead of in whatever window happens to have focus.
 		mEditorAppContext->EditorWindowsManager->RestoreLayoutAfterProjectOpen();
 		mApplicationInfo->AppWindow->Maximize();
 		return true;

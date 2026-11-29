@@ -35,6 +35,10 @@ namespace Plu
 		void UpdateKeyState(Key key, ButtonState state);
 		void UpdateMouseState(MouseState* mouseState);
 		void UpdateMouseKeyState(MouseButton button, ButtonState state);
+		// Takes over the current input state without running any press or release action.
+		void SyncState(const KeyboardState& keyboard, const MouseState& mouse);
+		// Forgets what is held, keeps the bound actions. For a handler that stops receiving input.
+		void ResetState();
 
 		PLU_FUNCTION()
 		void AddActionOnPress(Key key, std::function<void()> callback);

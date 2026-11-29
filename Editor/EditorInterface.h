@@ -324,14 +324,15 @@ namespace Plu
                     gEditorAppContext->EditorScenesManager->ExitPIE();
                     gPluEditor->EndGame();
                     gApplicationInfo->AppWindow->SetCursorVisibility(true);
-                    gApplicationInfo->AppInputManager->GetInputBackend()->NotifyGameAboutInput = true;
+                    gApplicationInfo->AppWindow->UpdateImGui = true;
+                    gApplicationInfo->AppInputManager->NotifyGameAboutInput = true;
                 }
-                if (!gApplicationInfo->AppInputManager->GetInputBackend()->NotifyGameAboutInput) {
+                if (!gApplicationInfo->AppInputManager->NotifyGameAboutInput) {
                     ImGui::PushStyleColor(ImGuiCol_Text, playColor);
                     const bool possessClicked = ImGuiWidgets::IconButton(ICON_FA_GAMEPAD "##PossessPIE", buttonDimensions, "Give input back to the game");
                     ImGui::PopStyleColor();
                     if (possessClicked) {
-                        gApplicationInfo->AppInputManager->GetInputBackend()->NotifyGameAboutInput = true;
+                        gApplicationInfo->AppInputManager->NotifyGameAboutInput = true;
                         gApplicationInfo->AppWindow->SetCursorVisibility(false);
                         gApplicationInfo->AppWindow->UpdateImGui = false;
                     }
