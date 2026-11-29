@@ -28,3 +28,19 @@ if(PLU_TESTS_TSAN)
 endif()
 
 add_test(NAME PluEngineTests COMMAND PluEngineTests)
+
+# Tests that need PluCore. Only in a configuration that builds the engine (a tests-only configure
+# has no such target).
+if(TARGET PluCore)
+    add_executable(PluCoreTests
+            ${CMAKE_SOURCE_DIR}/PluSTL/tests/Main.cpp
+            PluCoreTests/Test_CreateObjectForThread.cpp
+            PluCoreTests/Test_PluUUID.cpp
+    )
+
+    target_include_directories(PluCoreTests PRIVATE ${CMAKE_SOURCE_DIR}/PluSTL/tests)
+    # PluPlatform defines PluImGuiTLS, which PluCore uses through imgui and does not define itself.
+    target_link_libraries(PluCoreTests PRIVATE PluCore PluPlatform)
+
+    add_test(NAME PluCoreTests COMMAND PluCoreTests)
+endif()

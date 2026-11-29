@@ -375,11 +375,92 @@ scalają się w jeden batch/draw call. Render thread nie wie o istnieniu ISMC w 
 `StaticMeshBatches`/`StaticInstanceData`.
 
 ### Affinity wskaźników (PluSTL)
-`ControlBlock::owningThread` = wątek, który wołał `CreateObject`. `TOwningPointer` operowalny
-(copy/deref/Release) tylko na wątku-właścicielu — assert `PLU_PTR_ASSERT_OWNER` (debug;
-wyłączany `PLU_DISABLE_PTR_THREAD_CHECKS`). **Move jest thread-neutralny.** `TUsePointer` =
-obserwacja z każdego wątku. `EngineObjectManager`: slot-mapa pod `shared_mutex`, Create/Destroy
-z dowolnego wątku, readery use-only.
+A control block points at a `ThreadOwnerToken` that names the owning thread: by default the thread
+that created the block, forever. A `TOwningPointer` may be copied, dereferenced and released only on
+the owning thread — assert `PLU_PTR_ASSERT_OWNER` (debug; turned off by
+`PLU_DISABLE_PTR_THREAD_CHECKS`). **Moves are thread-neutral**, converting ones
+(`TOwningPointer<Base> b = std::move(derived)`) too. `TUsePointer` observes from any thread.
+`EngineObjectManager`: slot-map under a `shared_mutex`, create/destroy from any thread, use-only
+readers.
+
+### Creating owned objects on a worker (`ThreadCreationLock`)
+`PluSTL/Pointers/ThreadObjectCreation.h`; the API table is in `HELPERS.md`. Control blocks created
+while a lock is open share the lock's own token. Ending the lock stores the target thread in that
+token, so the whole object tree — nested members, plain `CreateOwning`, `TypeInfo::Construct` —
+changes owner with one atomic store, however big it is. Before it only the worker may use the owning
+pointers, after it only the target. Existing loaders and serializers run inside a lock unchanged.
+
+In Release there are no checks, so the lock does nothing but run its `OnRelease` callbacks. The
+current-token slot is thread-local and has to be one per process: PluBase defines it
+(`PluBase/src/ThreadOwnerToken.cpp`, `PLUSTL_EXTERNAL_OWNER_TOKEN`), not every library for itself.
+
+An asset through a queue:
+```cpp
+// Shared by the workers; the target is the main thread.
+const ThreadObjectCreationContext context(GetMainThreadId());
+
+// On a worker:
+ThreadCreationLock lock(context);  // before the pointer: a throwing load destroys it first
+TOwningPointer<StaticMesh> mesh = CreateOwningForThread<StaticMesh>(lock);
+// ... load into it; everything created here goes to main as well
+lock.Release();
+queue.PushBack(std::move(mesh));   // ConcurrentQueue; its mutex publishes the contents
+
+// On main:
+for (TOwningPointer<StaticMesh>& loaded : batch) { /* main owns it: copy, use, destroy */ }
+```
+
+`ParallelFor`, each body with its own lock:
+```cpp
+DynamicArray<TOwningPointer<ImageInfo>> images;
+images.Resize(paths.Size());
+const ThreadObjectCreationContext context(std::this_thread::get_id());
+pool->ParallelFor(paths.Size(), [&](size_t i) {
+    ThreadCreationLock lock(context);
+    images[i] = CreateOwningForThread<ImageInfo>(lock);   // the slot was null: nothing to release
+    Decode(paths[i], *images[i]);
+});
+// Back here this thread owns every image.
+```
+
+An engine object (`MyObject` derives from `EngineObject`, `Setup` is a method of it):
+```cpp
+ThreadCreationLock lock(context);
+TUsePointer<MyObject> object = manager->CreateObjectForThread<MyObject>(lock);
+object->Setup();                                     // not visible to anyone yet
+const EngineObjectHandle handle = object->GetObjectHandle();
+lock.Release();                                      // published; the target owns it
+```
+
+Rules:
+- `ParallelFor` helpers and queued tasks do not inherit the caller's lock. Each body opens its own.
+- Declare the lock before the pointers it covers. If loading throws they then die while the worker
+  still owns them; declared before the lock they would outlive it and assert on the worker.
+- The target must not reach an object before the lock ends. Move it to storage the target does not
+  read yet (a `ParallelFor` slot), or push it to a queue after `Release()` or from an `OnRelease`
+  callback. Pushing inside the lock lets the target pop an object the worker still owns.
+- After the lock ends the worker may still move an owning pointer, into a null pointer or a queue,
+  but not copy, dereference or release it. One left on the worker asserts when it is destroyed there.
+- Do not mix objects across nested locks: an object handed off by an inner lock must not hold ones
+  created under the outer lock, they still belong to the worker.
+- Statics, `thread_local` caches and `PLU_TIMER_START` entries created inside a lock go to the target
+  with everything else. Start and end a manual timer inside the same lock. `PLU_PROFILE_SCOPE` is
+  unaffected.
+- The lock changes who may use the pointers; the mutex of the queue or slot-map used for the handoff
+  is what publishes the object's contents.
+- `EngineObjectManager::CreateObject` under an open lock asserts: it would publish an object the
+  worker still owns. Use `CreateObjectForThread`. That object gets its slot, handle and event
+  dispatcher at once, but the slot stays null until the lock ends, so every reader skips it and
+  `DestroyObject` does nothing. Once published, the target may destroy the object at any time, so the
+  worker should not keep using its `TUsePointer`.
+- A constructor that throws publishes nothing for its own object, but objects it already created
+  through the same lock are published. If setting the object up throws after
+  `CreateObjectForThread` returned, the half-configured object is published too: keep the handle and
+  have the target destroy it.
+- The manager must outlive every open lock that created objects through it.
+- `PluUUID()` may be called on any thread (one generator per thread), so objects that make an id in
+  their constructor can be built on several workers at once.
+- Python types cannot be created this way (GIL, main thread): it asserts and gives null.
 
 ### Concurrent PluSTL containers (`PluSTL/Concurrent/`)
 
@@ -473,8 +554,10 @@ krytyczną, więc żądanie zgłoszone w trakcie I/O maina nie może ani zginą�
 
 ### Parallel work on the thread pool (`ThreadPool::ParallelFor`)
 `ApplicationInfo::AppThreadPool` (`PluEngine/ThreadPool/ThreadPool.h`) runs plain tasks on worker
-threads: no GL context, and they must not create engine objects or `TOwningPointer`s (the creating
-thread would own them) or dispatch events. For "do N independent things" use
+threads: no GL context, and they must not dispatch events. They may create engine objects and
+`TOwningPointer`s only under a `ThreadCreationLock` opened in the task or body itself; without one the
+worker would own them forever (see "Creating owned objects on a worker"). For "do N independent
+things" use
 `ParallelFor(count, body)`:
 - The caller and up to `min(GetThreadCount(), count - 1)` helper tasks claim indices one at a time
   from a shared atomic counter, so items of uneven cost balance themselves.

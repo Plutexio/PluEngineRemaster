@@ -5,6 +5,8 @@
 #include "PluEngine/Core/Objects/EngineObjectManager.h"
 
 #include "PluEngine/Core/Objects/EngineObject.h"
+#include "PluEngine/Timer.h"
+#include "PluSTL/Pointers/ThreadObjectCreation.h"
 
 using namespace Plu;
 
@@ -91,9 +93,72 @@ DynamicArray<EngineObjectHandle> EngineObjectManager::GetAllObjectsOfClass(TypeI
 
 std::function<TOwningPointer<EngineObject>(pybind11::type)> EngineObjectManager::PythonObjectFactory;
 
+UInt32 EngineObjectManager::AcquireSlotUnlocked()
+{
+	if (mFreeList.IsEmpty()) {
+		const UInt32 slot = mObjects.Size();
+		mObjects.PushBack(nullptr);
+		mGenerations.PushBack(0);
+		return slot;
+	}
+	const UInt32 slot = mFreeList.Back();
+	mFreeList.PopBack();
+	return slot;
+}
+
+void EngineObjectManager::InitObjectUnlocked(EngineObject& object, UInt32 slot)
+{
+	object.mHandle = EngineObjectHandle(slot, mGenerations[slot], false);
+	object.mEventDispatcher = CreateOwning<EventDispatcher>();
+	const String typeName = object.GetClass()->TypeName;
+	if (mShortTermIDs.Contains(typeName))
+	{
+		mShortTermIDs[typeName]++;
+	} else
+	{
+		mShortTermIDs[typeName] = 0;
+	}
+	object.mShortTermID = mShortTermIDs[typeName];
+}
+
+EngineObjectHandle EngineObjectManager::RegisterObject(TOwningPointer<EngineObject> created)
+{
+	std::unique_lock guard(mMutex);
+	const UInt32 slot = AcquireSlotUnlocked();
+	InitObjectUnlocked(*created, slot);
+	const EngineObjectHandle handle = created->mHandle;
+	mObjects[slot] = std::move(created);
+	return handle;
+}
+
+EngineObjectHandle EngineObjectManager::RegisterObjectForThread(ThreadCreationLock& lock, TOwningPointer<EngineObject> created)
+{
+	PLU_PROFILE_SCOPE("EngineObjectManager::RegisterObjectForThread");
+
+	UInt32 slot;
+	EngineObjectHandle handle;
+	{
+		std::unique_lock guard(mMutex);
+		slot = AcquireSlotUnlocked();
+		InitObjectUnlocked(*created, slot);
+		handle = created->mHandle;
+	}
+
+	// Runs after the lock has flipped the owner, so nobody can see an object this thread still
+	// owns. From here on the owner may only be moved: it belongs to the target thread.
+	lock.OnRelease([this, slot, owner = std::move(created)]() mutable {
+		PLU_PROFILE_SCOPE("EngineObjectManager::PublishObject");
+		std::unique_lock guard(mMutex);
+		mObjects[slot] = std::move(owner);
+	});
+	return handle;
+}
+
 TUsePointer<EngineObject> EngineObjectManager::CreateObject(const TypeInfo *Class)
 {
-	// Construct OUTSIDE the lock — Construct()/Python instantiation may itself create
+	PLU_CORE_ASSERT(!ThreadCreationLock::IsAnyOpenOnThisThread(),
+		"CreateObject would publish an object this thread still owns: use CreateObjectForThread under a ThreadCreationLock")
+	// Construct OUTSIDE the mutex — Construct()/Python instantiation may itself create
 	// engine objects, and the slot-map mutex is non-recursive (see CreateObject<T>).
 	TOwningPointer<EngineObject> created;
 	if (Class->IsPythonType) {
@@ -104,34 +169,23 @@ TUsePointer<EngineObject> EngineObjectManager::CreateObject(const TypeInfo *Clas
 		created = TOwningPointer(static_cast<EngineObject*>(Class->Construct()));
 	}
 
-	std::unique_lock lock(mMutex);
-	UInt32 idx;
-	if (mFreeList.IsEmpty()) {
-		idx = mObjects.Size();
-		mObjects.PushBack(nullptr);
-		mObjects[idx] = std::move(created);
-		mGenerations.PushBack(0);
-	} else {
-		idx = mFreeList.Back();
-		mObjects[idx] = std::move(created);
-		mFreeList.PopBack();
+	const TUsePointer<EngineObject> use(created);
+	RegisterObject(std::move(created));
+	return use;
+}
+
+TUsePointer<EngineObject> EngineObjectManager::CreateObjectForThread(ThreadCreationLock& lock, const TypeInfo* Class)
+{
+	PLU_CORE_ASSERT(lock.IsCurrent(), "CreateObjectForThread needs the calling thread's innermost open lock")
+	if (Class->IsPythonType) {
+		PLU_CORE_ASSERT(false, "Python objects cannot be created for another thread")
+		return nullptr;
 	}
-	const EngineObjectHandle hdl = EngineObjectHandle(idx, mGenerations[idx], false);
-	mObjects[idx]->mHandle = hdl;
-	mObjects[idx]->mEventDispatcher = CreateOwning<EventDispatcher>();
-	EngineObject* obj = mObjects[idx].Get();
-	TypeInfo* type = obj->GetClass();
-	const String typeName = type->TypeName;
-	if (mShortTermIDs.Contains(typeName))
-	{
-		mShortTermIDs[typeName]++;
-	} else
-	{
-		mShortTermIDs[typeName] = 0;
-	}
-	mObjects[idx]->mShortTermID = mShortTermIDs[typeName];
-	// Already holding unique_lock — use the unlocked getter to avoid re-entering mMutex.
-	return GetObjectAsOwnerUnlocked<EngineObject>(hdl);
+
+	TOwningPointer<EngineObject> created(static_cast<EngineObject*>(Class->Construct()));
+	const TUsePointer<EngineObject> use(created);
+	RegisterObjectForThread(lock, std::move(created));
+	return use;
 }
 
 void EngineObjectManager::DestroyObject(const EngineObjectHandle &handle)

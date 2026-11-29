@@ -5,6 +5,7 @@
 #ifndef PLUENGINE_EVENTDISPATCHER_H
 #define PLUENGINE_EVENTDISPATCHER_H
 
+#include <atomic>
 #include <functional>
 #include "PluEngine/Core.h"
 #include "PluSTL/PluSTL_FWD.h"
@@ -31,7 +32,9 @@ namespace Plu
 
 	private:
 		HashMap<String, DynamicArray<Subscription>> m_Subscribers;
-		inline static EventHandle s_NextHandle = 1;
+		// Atomic because dispatchers of different objects may be subscribed to on different
+		// threads. One dispatcher is still used by one thread at a time.
+		inline static std::atomic<EventHandle> s_NextHandle{1};
 
 		friend class ScopedSubscriber;
 	};

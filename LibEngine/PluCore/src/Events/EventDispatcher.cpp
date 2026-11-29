@@ -9,7 +9,7 @@
 namespace Plu
 {
 	EventHandle EventDispatcher::Subscribe(const String& eventName, EventCallback callback) {
-		EventHandle handle = s_NextHandle++;
+		EventHandle handle = s_NextHandle.fetch_add(1, std::memory_order_relaxed);
 		m_Subscribers[eventName].PushBack({ handle, callback });
 		return handle;
 	}

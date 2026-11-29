@@ -18,6 +18,7 @@ namespace Plu
 {
     struct TypeInfo;
     class EngineObject;
+    class ThreadCreationLock;
 
     class PLUCORE_API EngineObjectManager
     {
@@ -30,9 +31,12 @@ namespace Plu
         // be mutated and read from any thread. Writers (CreateObject/DestroyObject) take
         // unique_lock; readers (GetObjectAs*, GetObjectOnIndex, GetObjectNames,
         // GetNumberOfObjects, IsValid) take shared_lock. Thread-affinity is enforced
-        // per-object by ControlBlock::owningThread (an owning pointer may only be operated
-        // on its creating thread), not by confining the manager to the main thread — render
-        // resources are legitimately created and owned on the render thread.
+        // per-object by the control block's owner token (an owning pointer may only be operated
+        // on the thread that owns the object), not by confining the manager to the main thread —
+        // render resources are legitimately created and owned on the render thread.
+        //
+        // A null slot that is not in mFreeList is reserved: its object exists, but the
+        // ThreadCreationLock it was created under is still open. Every reader skips it.
         mutable std::shared_mutex mMutex;
 
         // Main-thread confinement for the few slow editor-introspection paths that still
@@ -52,6 +56,17 @@ namespace Plu
         // GetObjectAsOwner wraps this in a shared_lock.
         template<class T>
         Plu::TOwningPointer<T> GetObjectAsOwnerUnlocked(EngineObjectHandle handle);
+
+        // Takes a free slot, or appends one, and leaves it null. The caller holds unique_lock.
+        UInt32 AcquireSlotUnlocked();
+        // Gives the object the slot's handle, its event dispatcher and its short-term id. The
+        // calling thread owns the object, the caller holds unique_lock.
+        void InitObjectUnlocked(EngineObject& object, UInt32 slot);
+
+        // Puts a freshly constructed object into the slot-map at once, for the plain CreateObject.
+        EngineObjectHandle RegisterObject(TOwningPointer<EngineObject> created);
+        // Same, but the slot only gets the object when `lock` ends.
+        EngineObjectHandle RegisterObjectForThread(ThreadCreationLock& lock, TOwningPointer<EngineObject> created);
     public:
         // Constructs an engine object from a Python class. Installed by the scripting layer at
         // startup (InstallPythonObjectFactory) — PluCore sits below it, so it holds the callback
@@ -74,6 +89,18 @@ namespace Plu
         EngineObjectHandle CreateObject(Args&&... args);
 
         TUsePointer<EngineObject> CreateObject(const TypeInfo *Class);
+
+        // CreateObject for an object that `lock`'s target thread will own; `lock` is the calling
+        // thread's innermost open one. The returned pointer is for configuring the object before
+        // the lock ends. Until then the object is invisible: its handle is not valid, and
+        // destroying it does nothing. When the lock ends the object is published, owned by the
+        // target. The manager must outlive every lock used here. A plain CreateObject under an
+        // open lock asserts, because it would publish an object the worker still owns.
+        template<class T, typename... Args>
+        TUsePointer<T> CreateObjectForThread(ThreadCreationLock& lock, Args&&... args);
+
+        // Python types assert and give null: constructing one needs the GIL and the main thread.
+        TUsePointer<EngineObject> CreateObjectForThread(ThreadCreationLock& lock, const TypeInfo* Class);
 
         template<class T>
         Plu::TOwningPointer<T> GetObjectAsOwner(EngineObjectHandle handle);

@@ -1091,25 +1091,41 @@ Confinement-guarded (prywatny `CheckOwnerThread()` = `PLU_CORE_ASSERT(IsOnMainTh
 | Function | Description |
 |---|---|
 | `Run(task, priority = BACKGROUND)` | Queues a `MoveOnlyFunction<void()>` on a worker. `FRAME` tasks are taken before `BACKGROUND` ones. Fire-and-forget: no completion handle. |
-| `ParallelFor(count, body, priority = FRAME)` | Calls `body(size_t index)` once per index in `[0, count)` on the workers **and the calling thread**; returns when all calls finished. Dynamic one-at-a-time scheduling; does not wait for helper tasks that never got a worker. First exception from `body` cancels the rest and is rethrown. Serial when called from one of the pool's workers. `body` must not create `TOwningPointer`s, dispatch events or call GL — collect results per index, act on them after the call. See `MULTITHREADING.md`. |
+| `ParallelFor(count, body, priority = FRAME)` | Calls `body(size_t index)` once per index in `[0, count)` on the workers **and the calling thread**; returns when all calls finished. Dynamic one-at-a-time scheduling; does not wait for helper tasks that never got a worker. First exception from `body` cancels the rest and is rethrown. Serial when called from one of the pool's workers. `body` must not dispatch events or call GL, and may create owned objects only under a `ThreadCreationLock` opened inside it (helpers do not inherit the caller's) — collect results per index, act on them after the call. See `MULTITHREADING.md`. |
 | `GetThreadCount()` | Number of workers (hardware threads − 2, at least 2). |
 | `IsCurrentThreadWorker()` | `true` on one of this pool's worker threads. |
 
 ### Kontrakt thread-affinity wskaźników — `PluSTL/Pointers/` (`namespace Plu`)
 
-Każdy obiekt jest **przypięty do wątku, który go stworzył** (`ControlBlock::owningThread`, łapany w konstrukcji bloku = przy pierwszym owinięciu raw ptr, w praktyce wątek wołający `CreateObject`). Kontrakt: **owning operuje się tylko na wątku-właścicielu; między wątkami przekazuje się wyłącznie `TUsePointer` (obserwacja read-only)**. Asercje gated `#if !defined(NDEBUG) && !defined(PLU_DISABLE_PTR_THREAD_CHECKS)` (znikają w release / można wyłączyć definem), przez makro `PLU_PTR_ASSERT_OWNER(control)` (`control==nullptr || this_thread==owningThread`).
+Every object is **pinned to a thread**, named by the `ThreadOwnerToken` its control block points at (`ControlBlockBase::ownerToken`, taken when the block is constructed = when the raw pointer is first wrapped). Outside a `ThreadCreationLock` that is the creating thread's default token and the owner never changes; under a lock it is the lock's token, whose owner becomes the target thread when the lock ends (see "Creating objects for another thread" below). Contract: **owning pointers are used only on the owning thread; other threads get `TUsePointer` (read-only observation) or an owning pointer moved to them.** The checks exist under `!defined(NDEBUG) && !defined(PLU_DISABLE_PTR_THREAD_CHECKS)` (`PLU_PTR_THREAD_CHECKS` is 1); the macro is `PLU_PTR_ASSERT_OWNER(control)`, and a null control block or a null token (a build without checks) passes. `TOwningPointer::IsOwnedByCurrentThread()` asks the same question without asserting.
 
 | Operacja | Wątek | Uwaga |
 |---|---|---|
-| `TOwningPointer`: copy ctor/assign (też konwertujące), `operator->`, `operator*`, `Release()` (= dtor, `=nullptr`, `=raw`, oraz move-**assign** który releasuje stary cel), owning `DynamicCast`/`StaticCast` | **tylko wątek-właściciel** | assert przy naruszeniu |
-| `TOwningPointer`: `Get()`/`GetRaw()`, `operator bool`, `==`/`!=`, `std::hash`, **move ctor** | dowolny | escape-hatch: surowy odczyt / null-check / tożsamość / transfer |
+| `TOwningPointer`: copy ctor/assign (też konwertujące), `operator->`, `operator*`, `Release()` (= dtor, `=nullptr`, `=raw`, oraz move-**assign**, also converting, który releasuje stary cel), owning `DynamicCast`/`StaticCast` | **tylko wątek-właściciel** | assert przy naruszeniu |
+| `TOwningPointer`: `Get()`/`GetRaw()`, `operator bool`, `==`/`!=`, `std::hash`, `IsOwnedByCurrentThread()`, **move ctor** (also converting), move-assign into a null pointer | dowolny | escape-hatch: surowy odczyt / null-check / tożsamość / transfer |
 | `TUsePointer` — cała klasa (trzymanie, kopia, `operator->`, deref) | **dowolny** | kanał cross-thread |
 
 **Uwaga — to lifetime, nie synchronizacja.** `TUsePointer` pozwala bezpiecznie *trzymać i deref'ować* uchwyt z innego wątku, ale **nie chroni pól obiektu przed wyścigiem danych**. Współdzielone dane między wątkami → przez snapshot (`RenderSnapshot`/`TripleBuffer`), nie przez deref use-ptr. Warstwa wskaźników pilnuje tylko refcountu/lifetime i łapie przypadkowe przekroczenie wątku owningiem.
 
+**Converting move.** `TOwningPointer<Base> b = std::move(derived)` (and the assignment) moves the reference: no count changes, the source becomes null, and nothing checks the source's owner, so it works on any thread. Converting from an lvalue still copies.
+
+#### Creating objects for another thread — `PluSTL/Pointers/ThreadObjectCreation.h`
+
+Not part of `PluSTL_FWD.h`; include it where you need it. A worker builds owned objects while a lock is open, and everything it built passes to the target thread when the lock ends. Rules and examples: `MULTITHREADING.md`.
+
+| Type / function | Description |
+|---|---|
+| `ThreadObjectCreationContext(std::thread::id target)` | Says which thread gets the objects. Immutable, workers may share one. An empty id asserts. |
+| `ThreadCreationLock(context)` | Stack only, non-copyable, non-movable. While open, control blocks created on this thread (nested ones and plain `CreateOwning` / `TOwningPointer(raw)` too) belong to this thread; when it ends they all belong to the target, with one atomic store. Locks nest in LIFO order and end on the thread that started them, also during unwinding. |
+| `lock.Release()` | Ends the lock early; idempotent. |
+| `lock.OnRelease(callback)` | Runs a `MoveOnlyFunction<void()>` on this thread after the owner changed, in registration order. Must not throw; may only move the handed-off owners. |
+| `lock.IsCurrent()` / `ThreadCreationLock::IsAnyOpenOnThisThread()` | Open and innermost on this thread (without checks: open) / any lock open on this thread (always false without checks). For asserts. |
+| `CreateOwningForThread<T>(lock, args...)` | `CreateOwning<T>` plus a Debug assert that `lock` is the current one. Returns `TOwningPointer<T>`. |
+| `EngineObjectManager::CreateObjectForThread<T>(lock, args...)` / `(lock, const TypeInfo*)` | `CreateObject` for the lock's target thread. Returns a `TUsePointer` for configuring the object; the handle is set but not valid (and `DestroyObject` ignores it) until the lock ends and the object is published. Python types assert and give null. Plain `CreateObject` under an open lock asserts. |
+
 **Externally owned objects / custom control blocks.** `TOwningPointer<T>::AdoptControlBlock(ControlBlock<T>* block)` wraps a freshly constructed control block (strong = weak = 1, not yet shared) — the way to attach extra state to an object's refcount. Setting `ControlBlockBase::externallyOwned` makes the last owner only drop its reference instead of deleting the object. The engine uses both for Python-created objects: `PyControlBlock` in `Scripting/PythonPointers.h` holds the `pybind11::object` keeper, and `OwnerFromPython` adopts it. `EngineObjectConc<T>` (T is or derives from `EngineObject`) is an engine concept and lives in `Core/Objects/EngineObject.h`, not in PluSTL.
 
-Konsekwencje praktyczne: zasoby GL (`FrameBuffer`/`Texture`) tworzone na render threadzie są render-owned (owningThread=render) — owning działa na renderze, main co najwyżej obserwuje przez `TUsePointer`. `EngineObjectManager` jest re-entrant-safe: `CreateObject` konstruuje obiekt PRZED `unique_lock`, `DestroyObject` odczepia slot pod lockiem i niszczy obiekt PO zwolnieniu locka (`shared_mutex` jest nierekurencyjny).
+Konsekwencje praktyczne: zasoby GL (`FrameBuffer`/`Texture`) tworzone na render threadzie są render-owned (owner = render thread) — owning działa na renderze, main co najwyżej obserwuje przez `TUsePointer`. `EngineObjectManager` jest re-entrant-safe: `CreateObject` konstruuje obiekt PRZED `unique_lock`, `DestroyObject` odczepia slot pod lockiem i niszczy obiekt PO zwolnieniu locka (`shared_mutex` jest nierekurencyjny).
 
 ---
 

@@ -2,6 +2,7 @@
 #include "EngineObject.h"
 #include "PluBase/Log.h"
 #include "PluEngine/Core/Objects/EngineObjectManager.h"
+#include "PluSTL/Pointers/ThreadObjectCreation.h"
 
 namespace Plu
 {
@@ -9,43 +10,33 @@ namespace Plu
 EngineObjectHandle EngineObjectManager::CreateObject(Args &&...args)
     {
         static_assert(std::is_base_of_v<EngineObject, T>, "T must derive from EngineObject");
-        // Construct OUTSIDE the lock: a constructor may itself create engine objects
+        PLU_CORE_ASSERT(!ThreadCreationLock::IsAnyOpenOnThisThread(),
+            "CreateObject would publish an object this thread still owns: use CreateObjectForThread under a ThreadCreationLock")
+        // Construct OUTSIDE the mutex: a constructor may itself create engine objects
         // (re-entrant CreateObject), and the slot-map mutex is non-recursive. The object
-        // becomes owned by this (creating) thread via ControlBlock::owningThread.
-        TOwningPointer<EngineObject> created(static_cast<EngineObject*>(new T(std::forward<Args>(args)...)));
+        // becomes owned by this (creating) thread.
+        return RegisterObject(TOwningPointer<EngineObject>(static_cast<EngineObject*>(new T(std::forward<Args>(args)...))));
+    }
 
-        std::unique_lock lock(mMutex);
-        UInt32 idx;
-        if (mFreeList.IsEmpty()) {
-            idx = mObjects.Size();
-            mObjects.PushBack(nullptr);
-            mObjects[idx] = std::move(created);
-            mGenerations.PushBack(0);
-        } else {
-            idx = mFreeList.Back();
-            mObjects[idx] = std::move(created);
-            mFreeList.PopBack();
-        }
-        mObjects[idx]->mHandle = EngineObjectHandle{idx, mGenerations[idx], false};
-        mObjects[idx]->mEventDispatcher = CreateOwning<EventDispatcher>();
-        const String typeName = mObjects[idx]->GetClass()->TypeName;
-        if (mShortTermIDs.Contains(typeName))
-        {
-            mShortTermIDs[typeName]++;
-        } else
-        {
-            mShortTermIDs[typeName] = 0;
-        }
-        mObjects[idx]->mShortTermID = mShortTermIDs[typeName];
-        return EngineObjectHandle(idx, mGenerations[idx], false);
+    template<class T, typename ... Args>
+    TUsePointer<T> EngineObjectManager::CreateObjectForThread(ThreadCreationLock& lock, Args &&...args)
+    {
+        static_assert(std::is_base_of_v<EngineObject, T>, "T must derive from EngineObject");
+        PLU_CORE_ASSERT(lock.IsCurrent(), "CreateObjectForThread needs the calling thread's innermost open lock")
+        // Outside the mutex, as in CreateObject. A throwing constructor takes no slot for the
+        // object, but whatever it created through the same lock is still published.
+        TOwningPointer<EngineObject> created(static_cast<EngineObject*>(new T(std::forward<Args>(args)...)));
+        const TUsePointer<EngineObject> use(created);
+        RegisterObjectForThread(lock, std::move(created));
+        return Plu::DynamicCast<T>(use);
     }
 
     template<class T>
     Plu::TOwningPointer<T> EngineObjectManager::GetObjectAsOwnerUnlocked(const EngineObjectHandle handle)
     {
-        // Caller already holds mMutex. The owning DynamicCast asserts (via
-        // ControlBlock::owningThread) that the strong-ref is taken on the object's
-        // creating thread — that is the real thread-affinity guard for owning pointers.
+        // Caller already holds mMutex. The owning DynamicCast asserts (via the control
+        // block's owner token) that the strong-ref is taken on the thread that owns the
+        // object — that is the real thread-affinity guard for owning pointers.
         if (!IsValidUnlocked(handle)) return nullptr;
         return Plu::DynamicCast<T>(mObjects.At(handle.Index));
     }

@@ -53,8 +53,10 @@ namespace Plu
         // calling thread, and returns when every call has finished. Indices are handed out one
         // at a time, so items of uneven cost balance themselves.
         // body runs concurrently: it may only write state owned by its index (or synchronize
-        // itself). Workers have no GL context and must not create TOwningPointers (the worker
-        // would own them) or dispatch events — collect results and act on them after the call.
+        // itself). Workers have no GL context and must not dispatch events — collect results and
+        // act on them after the call. Owning pointers and engine objects may be created only under
+        // a ThreadCreationLock opened in body (helpers do not inherit the caller's), otherwise the
+        // worker would own them. See MULTITHREADING.md.
         // If body throws, the remaining indices are skipped and the first exception is rethrown
         // here. Called from one of this pool's workers it runs serially on that worker.
         template<typename Body>
