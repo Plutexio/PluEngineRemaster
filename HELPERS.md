@@ -970,6 +970,8 @@ Format z placeholderami `{0}`, `{1}`, …
 
 `Plu::Log::Init(coreLoggerName = "ENGINE", clientLoggerName = "APP")` creates both loggers; call it once at startup (the engine does, in `Application`). The names are what shows up in every log line.
 
+PluSTL `String` can be passed to the log macros (and to any `fmt::format`) directly, without `.CStr()`: `PLU_INFO("Loaded {0}", name)`, `PLU_INFO(name)`. Format specs work as on any string (`{:>20}`, `{:?}`). The formatter is in `PluBase/StringFormat.h`, included by `Log.h`. `StringW` works only in wide format strings, and `Path` has no formatter, so log `path.ToString()`.
+
 ## Profilowanie / timery — `PluEngine/Timer.h` + `PluEngine/Profiler.h`
 
 Pomiary czasu trafiają do globalnego rejestru `Profiler` (thread-safe singleton, mapa klucz → historia ostatnich 120 próbek + last/avg/min/max/calls). Podgląd w edytorze: panel **Profiler** (menu View). Każdy pomiar **zawsze** ląduje w rejestrze; log do konsoli jest opcjonalny.
