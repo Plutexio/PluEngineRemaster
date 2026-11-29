@@ -12,15 +12,18 @@
 #include "PluEngine/Core/Objects/EngineObject.h"
 #include "PluSTL/PluSTL_FWD.h"
 #include "ShaderManager.generated.h"
+#include "PluSTL/Concurrent/ConcurrentArray.h"
 
 namespace Plu
 {
+    class Shader;
     PLU_CLASS()
     class PLURENDER_API ShaderManager : public EngineObject
     {
         REFLECTION_BODY_SHADERMANAGER()
     private:
         ApplicationInfo* mAppInfo = nullptr;
+        ConcurrentArray<TUsePointer<Shader>> mShaders;
     public:
         ShaderManager();
         ~ShaderManager() override;

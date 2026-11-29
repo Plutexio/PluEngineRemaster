@@ -119,6 +119,8 @@ namespace Plu
             return;
         }
 
+        mApplicationInfo.AppShaderManager->CompileShader("/home/Plutex/CLionProjects/PluEngine/EngineAssets/Shaders/basicTriangle.slang");
+
         mApplicationInfo.AppWindowsManager->RegisterWindow(
             mObjectManager->GetObjectAsOwner<IWindow>(*mApplicationInfo.AppWindow->GetEngineObjectHandle()));
         mApplicationInfo.AppWindow->GetObjectEventDispatcher()->Subscribe("WindowCloseRequested", [this](void*) {
@@ -375,7 +377,6 @@ namespace Plu
 
         mApplicationInfo.AppShaderManager = mObjectManager->CreateObject(ShaderManager::GetStaticClass());
         mApplicationInfo.AppShaderManager->Init(&mApplicationInfo);
-        mApplicationInfo.AppShaderManager->CompileShader("/home/Plutex/CLionProjects/PluEngine/EngineAssets/Shaders/basicTriangle.slang");
 
         AnimationGraphVariableFactory::RegisterBuiltInTypes();
         ParticleParameterFactory::RegisterBuiltInTypes();

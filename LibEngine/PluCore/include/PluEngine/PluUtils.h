@@ -31,6 +31,11 @@ namespace Plu
 	PLUCORE_API UInt64 GetFileEditTime(const Path& path);
 	PLUCORE_API UInt64 GetFileEditTime(const PathW& path);
 
+	// True when the path leads to an existing file (symlinks are followed); false for a directory.
+	// Safe to call from any thread.
+	PLUCORE_API bool FileExists(const Path& path);
+	PLUCORE_API bool FileExists(const PathW& path);
+
 
 	PLU_FUNCTION()
 	PLUCORE_API Vec3 GetForwardVector(Vec3 rot);

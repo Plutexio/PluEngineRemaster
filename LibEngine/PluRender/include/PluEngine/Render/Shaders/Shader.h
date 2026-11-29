@@ -18,6 +18,9 @@ namespace Plu
         REFLECTION_BODY_SHADER()
     private:
         friend class ShaderManager;
+
+        Path mPathToSlang;
+        Path mPathToAPILang;
     public:
         Shader();
         ~Shader() override;

@@ -5,12 +5,15 @@
 #define VMA_IMPLEMENTATION
 #include "PluEngine/Vulkan/VulkanGraphicsController.h"
 
+#include "PluBase/ThreadAffinity.h"
 #include "PluEngine/Vulkan/Images/TextureView.h"
 #include "PluEngine/Core/ApplicationInfo.h"
 #include "PluEngine/Platform/Platform.h"
 #include "PluEngine/Platform/Window.h"
 #include "PluBase/Types.h"
+#include "PluEngine/Core/Objects/EngineObjectManager.h"
 #include "PluEngine/ThreadPool/ThreadPool.h"
+#include "PluSTL/Pointers/ThreadObjectCreation.h"
 
 
 void Plu::VulkanGraphicsController::CreateInstance()
@@ -236,16 +239,24 @@ void Plu::VulkanGraphicsController::CreateSwapchainImageViews()
     if (res != VK_SUCCESS) {
         throw std::runtime_error("Swapchain Images Gathering");
     }
-
     mSwapchainImageViews.Resize(imageCount);
+
+    ThreadObjectCreationContext ctx(GetMainThreadId());
+    ThreadCreationLock lock(ctx);
+
     for (UInt32 i = 0; i < imageCount; i++) {
-        mSwapchainImageViews[i] = CreateOwning<TextureView>(swapchainImages[i], SwapchainImageFormat, mPluVkContext);
+        mSwapchainImageViews[i] = mAppInfo->AppObjectManager->CreateObjectForThread<TextureView>(lock,swapchainImages[i], SwapchainImageFormat, mPluVkContext);
     }
 }
 
 bool Plu::VulkanGraphicsController::IsReadyToRender()
 {
     return mIsReadyToRender.load();
+}
+
+Plu::String Plu::VulkanGraphicsController::APIShaderLangName()
+{
+    return "SpirV";
 }
 
 void Plu::VulkanGraphicsController::Init()

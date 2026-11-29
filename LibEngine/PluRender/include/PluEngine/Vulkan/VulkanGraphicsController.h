@@ -26,7 +26,7 @@ namespace Plu
         REFLECTION_BODY_VULKANGRAPHICSCONTROLLER()
     private:
         PluVkContext mPluVkContext = {};
-        DynamicArray<TOwningPointer<TextureView>> mSwapchainImageViews;
+        DynamicArray<TUsePointer<TextureView>> mSwapchainImageViews;
         std::atomic_bool mIsReadyToRender = false;
 
         void CreateInstance();
@@ -45,6 +45,7 @@ namespace Plu
         static constexpr VkFormat SwapchainImageFormat = VK_FORMAT_B8G8R8A8_SRGB;
 
         bool IsReadyToRender() override;
+        String APIShaderLangName() override;
 
         void Init() override;
         void Shutdown() override;

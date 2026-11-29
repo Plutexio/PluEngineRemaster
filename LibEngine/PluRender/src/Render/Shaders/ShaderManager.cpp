@@ -4,12 +4,17 @@
 
 #include "PluEngine/Render/Shaders/ShaderManager.h"
 
+#include "PluBase/ThreadAffinity.h"
 #include "PluEngine/PluPaths.h"
 #include "PluEngine/PluUtils.h"
 #include "PluEngine/Core/ApplicationInfo.h"
 #include "PluEngine/Core/DiskManager.h"
+#include "PluEngine/Core/Objects/EngineObjectManager.h"
+#include "PluEngine/Render/GraphicsAPIController.h"
 #include "PluEngine/Render/Shaders/ShaderCacheAdapter.h"
 #include "PluEngine/ThreadPool/ThreadPool.h"
+#include "PluSTL/Pointers/ThreadObjectCreation.h"
+#include "PluEngine/Render/Shaders/Shader.h"
 
 thread_local Slang::ComPtr<slang::IGlobalSession> gSlangGlobalSession;
 thread_local DynamicArray<slang::TargetDesc> gSlangTargets;
@@ -40,20 +45,28 @@ void InitWorkerThread()
     gSlangGlobalSession->createSession(sessionDesc, gSlangSession.writeRef());
 }
 
-void CompileShaderOnWorker(Plu::Path slangPath)
+Plu::Path CompileShaderOnWorker(Plu::Path slangPath, Plu::ApplicationInfo* appInfo)
 {
+    if (!appInfo->AppGraphicsApiController) {
+        PLU_CORE_ERROR("No Graphics API Controller! Cannot compile shaders!");
+        return "";
+    }
+
     PLU_CORE_TRACE("Compiling shader at {}", slangPath.ToString());
     if (!gSlangGlobalSession.get()) InitWorkerThread();
 
     Plu::PathW timestampsPath = Plu::ShaderCacheAdapter::GetInstance()->RequestPathForCache().ToString().ToWide();
-    timestampsPath.Append(L"ShaderSpirVCache");
+    timestampsPath.Append(Plu::StringW::Format(L"Shader{0}Cache", appInfo->AppGraphicsApiController->APIShaderLangName().ToWide()));
     timestampsPath.Append(L"ShaderTimestamp.json");
+
+    Plu::Path cachePath = timestampsPath.GetParentPath().ToString().ToNarrow();
+    cachePath.Append(slangPath.GetStem() + PLU_BINARY_EXT);
 
     std::optional<JSON> shaderTimestamps = Plu::DiskManager::LoadJson(timestampsPath);
     if (shaderTimestamps.has_value()) {
-        if (shaderTimestamps.value()[slangPath.GetStem().CStr()] == Plu::GetFileEditTime(slangPath)) {
+        if (shaderTimestamps.value()[slangPath.GetStem().CStr()] == Plu::GetFileEditTime(slangPath) && Plu::FileExists(cachePath)) {
             PLU_CORE_INFO("Shader already in cache. Skipping compilation");
-            return;
+            return cachePath;
         }
     }
 
@@ -62,7 +75,7 @@ void CompileShaderOnWorker(Plu::Path slangPath)
 
     if (diagnosticsBlob) {
         PLU_CORE_ERROR("Shader compilation error: {}", static_cast<const char*>(diagnosticsBlob->getBufferPointer()));
-        return;
+        return "";
     }
 
     slang::ProgramLayout* layout = shaderModule->getLayout();
@@ -88,11 +101,8 @@ void CompileShaderOnWorker(Plu::Path slangPath)
 
     if (diagnosticsBlob) {
         PLU_CORE_ERROR("Shader compilation error: {}", static_cast<const char*>(diagnosticsBlob->getBufferPointer()));
-        return;
+        return "";
     }
-
-    Plu::Path cachePath = timestampsPath.GetParentPath().ToString().ToNarrow();
-    cachePath.Append(slangPath.GetStem() + PLU_BINARY_EXT);
 
     std::filesystem::create_directories(cachePath.GetParentPath().CStr());
     Plu::BinaryFileWriter writer(cachePath);
@@ -105,6 +115,7 @@ void CompileShaderOnWorker(Plu::Path slangPath)
     Plu::DiskManager::SaveJson(timestampsPath.ToString(), newTimestamps);
 
     PLU_CORE_INFO("Shader Compiled and saved to {}", cachePath.ToNativeString());
+    return cachePath;
 }
 
 Plu::ShaderManager::ShaderManager() = default;
@@ -118,7 +129,14 @@ void Plu::ShaderManager::Init(ApplicationInfo *appInfo)
 
 void Plu::ShaderManager::CompileShader(Path slangShaderPath)
 {
-    mAppInfo->AppThreadPool->Run([slangShaderPath]() {
-        CompileShaderOnWorker(slangShaderPath);
+    mAppInfo->AppThreadPool->Run([slangShaderPath, this]() {
+        Path res = CompileShaderOnWorker(slangShaderPath, mAppInfo);
+        if (res == "") return;
+        ThreadObjectCreationContext ctx(GetMainThreadId());
+        ThreadCreationLock lock(ctx);
+        TUsePointer<Shader> shader = mAppInfo->AppObjectManager->CreateObjectForThread<Shader>(lock);
+        shader->mPathToAPILang = res;
+        shader->mPathToSlang = slangShaderPath;
+        mShaders.PushBack(shader);
     }, ETaskPrority::BACKGROUND);
 }

@@ -222,6 +222,43 @@ UInt64 Plu::GetFileEditTime(const PathW& path)
 #endif
 }
 
+bool Plu::FileExists(const Path& path)
+{
+#if defined(PLU_PLATFORM_WINDOWS)
+
+	return FileExists(PathW(path.ToString().ToWide()));
+
+#elif defined(PLU_PLATFORM_LINUX)
+
+	struct stat info{};
+	return stat(path.CStr(), &info) == 0 && !S_ISDIR(info.st_mode);
+
+#endif
+}
+
+bool Plu::FileExists(const PathW& path)
+{
+#if defined(PLU_PLATFORM_WINDOWS)
+
+	const DWORD attributes = GetFileAttributesW(path.CStr());
+	if (attributes == INVALID_FILE_ATTRIBUTES || (attributes & FILE_ATTRIBUTE_DIRECTORY)) return false;
+	if (!(attributes & FILE_ATTRIBUTE_REPARSE_POINT)) return true;
+
+	// The attributes are those of the link itself; opening it tells whether the target exists.
+	HANDLE file = CreateFileW(path.CStr(), 0, FILE_SHARE_READ | FILE_SHARE_WRITE | FILE_SHARE_DELETE, nullptr,
+		OPEN_EXISTING, FILE_ATTRIBUTE_NORMAL, nullptr);
+	if (file == INVALID_HANDLE_VALUE) return false;
+
+	CloseHandle(file);
+	return true;
+
+#elif defined(PLU_PLATFORM_LINUX)
+
+	return FileExists(Path(path.ToString().ToNarrow()));
+
+#endif
+}
+
 Vec3 Plu::GetForwardVector(Vec3 rot)
 {
 	Quaternion qt = Quaternion(radians(rot));

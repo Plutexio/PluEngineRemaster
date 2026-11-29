@@ -7,11 +7,15 @@
 
 #include "PluEngine/Vulkan/CoreVk.h"
 #include "PluEngine/Vulkan/Images/TextureImage.h"
+#include "TextureView.generated.h"
 
 namespace Plu
 {
-    class TextureView
+    PLU_CLASS(Abstract)
+    class PLURENDER_API TextureView : public EngineObject
     {
+        REFLECTION_BODY_TEXTUREVIEW()
+    private:
         VkImageView mImageView;
         PluVkContext mContext;
     public:

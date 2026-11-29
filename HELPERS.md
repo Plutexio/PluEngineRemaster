@@ -127,6 +127,7 @@ if you need frame-rate independent damping, do not build it out of these.
 | `Path GetSystemUserPath()` | Katalog domowy użytkownika (`HOME` / `USERPROFILE`). |
 | `Path GetSystemTempDir()` | System directory for temporary files, no trailing separator. Linux: `TMPDIR` if set and absolute, otherwise `/tmp`; Windows: `GetTempPathW`. Does not create anything — callers add their own subdirectory. |
 | `UInt64 GetFileEditTime(const Path&)` / `(const PathW&)` | Last modification time of a file or directory (symlinks followed), nanoseconds since the Unix epoch; `0` if it cannot be read (missing file, no access). Thread-safe. Resolution is the file system's (100 ns on Windows), so compare values instead of expecting exact nanoseconds. |
+| `bool FileExists(const Path&)` / `(const PathW&)` | Whether the path leads to an existing file. Symlinks are followed (a broken one gives `false`); a directory or an inaccessible path gives `false`. Thread-safe, never throws. |
 
 ## Disk I/O — `PluEngine/Managers/DiskManager.h` (`namespace Plu`)
 
