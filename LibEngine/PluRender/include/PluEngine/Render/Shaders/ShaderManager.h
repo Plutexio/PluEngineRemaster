@@ -32,6 +32,8 @@ namespace Plu
 
         //No thread lock, can call from every thread
         void CompileShader(Path slangShaderPath);
+
+        ConcurrentArray<TUsePointer<Shader>>* GetAllShaders();
     };
 }
 

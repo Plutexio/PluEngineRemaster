@@ -11,6 +11,14 @@
 
 namespace Plu
 {
+    struct ShaderFrameData
+    {
+        Matrix4 ProjectionMatrix;
+        Matrix4 ViewMatrix;
+        UInt64 Time;
+        float TimeF;
+    };
+
     PLU_CLASS(Abstract)
     class PLURENDER_API GraphicsApiController : public EngineObject
     {

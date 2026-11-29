@@ -3,6 +3,7 @@
 //
 
 #include "PluEngine/Vulkan/Buffers/VertexBuffer.h"
+#include "PluEngine/AssetTypes/StaticMesh/StaticMesh.h"
 
 VkVertexInputBindingDescription Plu::GetBindingDescriptionForVertex()
 {
@@ -20,7 +21,7 @@ Plu::StaticArray<VkVertexInputAttributeDescription, 3> Plu::GetAttributeDescript
 
     attributeDescriptions[0].binding = 0;
     attributeDescriptions[0].location = 0;
-    attributeDescriptions[0].format = VK_FORMAT_R32G32_SFLOAT;
+    attributeDescriptions[0].format = VK_FORMAT_R32G32B32_SFLOAT;
     attributeDescriptions[0].offset = offsetof(Vertex, Position);
 
     attributeDescriptions[1].binding = 0;
@@ -32,6 +33,8 @@ Plu::StaticArray<VkVertexInputAttributeDescription, 3> Plu::GetAttributeDescript
     attributeDescriptions[2].location = 2;
     attributeDescriptions[2].format = VK_FORMAT_R32G32_SFLOAT;
     attributeDescriptions[2].offset = offsetof(Vertex, UV);
+
+
 
     return attributeDescriptions;
 }

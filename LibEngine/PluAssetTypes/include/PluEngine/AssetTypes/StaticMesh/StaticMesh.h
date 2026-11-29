@@ -12,8 +12,6 @@
 namespace Plu
 {
     struct IStaticMeshCollisionData;
-    // NoVirtualClass: POD wierzchołka wysyłany surowo na GPU (offsetof/sizeof) —
-    // nie może dostać vtable, więc GetClass() zostaje niewirtualne.
     PLU_STRUCT(NoVirtualClass)
     struct PLUASSETTYPES_API Vertex
     {

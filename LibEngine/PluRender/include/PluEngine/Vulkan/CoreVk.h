@@ -20,12 +20,14 @@ namespace Plu
         VkInstance Instance;
         VkSurfaceKHR Surface;
         VkSwapchainKHR Swapchain;
+        VkExtent2D SwapchainExtent;
         VkPipelineLayout PipelineLayout;
         VkPipeline GraphicsPipeline;
         VkPhysicalDevice PhysicalDevice;
         VkDevice LogicalDevice;
         VkQueue GraphicsQueue;
         VkCommandPool CommandPool;
+        VkDescriptorPool DescriptorPool;
         VmaAllocator Allocator;
         VkPhysicalDeviceProperties PhysicalDeviceProperties;
     };

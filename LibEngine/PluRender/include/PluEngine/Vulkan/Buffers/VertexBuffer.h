@@ -8,15 +8,10 @@
 #include "PluBase/Types.h"
 #include "PluSTL/PluSTL_FWD.h"
 
-struct Vertex
-{
-    Vec2 Position;
-    Vec3 Color;
-    Vec2 UV;
-};
-
 namespace Plu
 {
+    struct Vertex;
+
     VkVertexInputBindingDescription GetBindingDescriptionForVertex();
     StaticArray<VkVertexInputAttributeDescription, 3> GetAttributeDescriptionsForVertex();
 

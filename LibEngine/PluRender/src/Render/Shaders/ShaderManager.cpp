@@ -106,6 +106,7 @@ Plu::Path CompileShaderOnWorker(Plu::Path slangPath, Plu::ApplicationInfo* appIn
 
     std::filesystem::create_directories(cachePath.GetParentPath().CStr());
     Plu::BinaryFileWriter writer(cachePath);
+    writer.Write(spirv->getBufferSize());
     writer.Write(spirv->getBufferPointer(), spirv->getBufferSize());
     writer.CloseFile();
 
@@ -139,4 +140,9 @@ void Plu::ShaderManager::CompileShader(Path slangShaderPath)
         shader->mPathToSlang = slangShaderPath;
         mShaders.PushBack(shader);
     }, ETaskPrority::BACKGROUND);
+}
+
+Plu::ConcurrentArray<Plu::TUsePointer<Plu::Shader>> * Plu::ShaderManager::GetAllShaders()
+{
+    return &mShaders;
 }

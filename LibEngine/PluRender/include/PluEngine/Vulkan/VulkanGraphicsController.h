@@ -12,6 +12,14 @@
 namespace Plu
 {
     class TextureView;
+
+    struct PushConstants
+    {
+        Matrix4 ModelMatrix;
+        VkDeviceAddress FrameData;
+        UInt32 TextureIndex;
+    };
+
     PLU_ENUM(PyNamespace=Plu)
     enum class PhysicalDevicePreference
     {
@@ -29,6 +37,11 @@ namespace Plu
         DynamicArray<TUsePointer<TextureView>> mSwapchainImageViews;
         std::atomic_bool mIsReadyToRender = false;
 
+        VkRenderPass mRenderPass = nullptr;
+        VkDescriptorSetLayout mDescriptorSetLayout = nullptr;
+        VkDescriptorSet mDescriptorSet = nullptr;
+
+
         void CreateInstance();
         void ChoosePhysicalDevice(PhysicalDevicePreference preference);
         void CreateLogicalDeviceAndQueues();
@@ -37,12 +50,21 @@ namespace Plu
 
         void CreateSwapchain();
         void CreateSwapchainImageViews();
+
+        void CreateRenderPass();
+        void CreatePipelineLayout();
+        void CreatePipeline();
+
+        void CreateDescriptorPool();
+        void CreateDescriptorSetLayout();
+        void AllocateDescriptorSet();
     public:
         VulkanGraphicsController() = default;
         ~VulkanGraphicsController() override = default;
 
         //Some constants
         static constexpr VkFormat SwapchainImageFormat = VK_FORMAT_B8G8R8A8_SRGB;
+        static constexpr UInt64 MaxTextures = 2048;
 
         bool IsReadyToRender() override;
         String APIShaderLangName() override;

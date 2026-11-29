@@ -21,9 +21,18 @@ namespace Plu
 
         Path mPathToSlang;
         Path mPathToAPILang;
+
+        void* mBinaryData = nullptr;
     public:
         Shader();
         ~Shader() override;
+
+        Path GetPathToPrecompiledCode();
+        Path GetPathToSlang();
+
+        void LoadPrecompiledCodeFromDisk();
+        [[nodiscard]] void* GetPrecompiledCodePointer() const;
+        void FreePrecompiledCode();
     };
 }
 
