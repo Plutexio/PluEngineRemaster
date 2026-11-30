@@ -651,10 +651,106 @@ void Plu::VulkanGraphicsController::OnUpdate(float deltaTime)
             PLU_CORE_INFO("Rebuilt Pipeline!");
         });
     }
+
+    std::lock_guard guard(mPipelineShaderMutex);
+
+    //Actual render
+    vkWaitForFences(mPluVkContext.LogicalDevice, 1, &mInFlightFences[mCurrentFrame], VK_TRUE, std::numeric_limits<UInt64>::max());
+    vkResetFences(mPluVkContext.LogicalDevice, 1, &mInFlightFences[mCurrentFrame]);
+
+    UInt32 imageIndex;
+    vkAcquireNextImageKHR(mPluVkContext.LogicalDevice, mPluVkContext.Swapchain, std::numeric_limits<UInt64>::max(), mImageAvailableSemaphores[mCurrentFrame], VK_NULL_HANDLE, &imageIndex);
+    vkResetCommandBuffer(mCommandBuffers[mCurrentFrame], 0);
+
+    ShaderFrameData shaderData{};
+    shaderData.ProjectionMatrix = glm::perspective(glm::radians(45.0f),
+        static_cast<float>(mPluVkContext.SwapchainExtent.width) / static_cast<float>(mPluVkContext.SwapchainExtent.height),
+        0.01f, 1000.0f
+    );
+
+    VkCommandBufferBeginInfo beginInfo{};
+    beginInfo.sType = VK_STRUCTURE_TYPE_COMMAND_BUFFER_BEGIN_INFO;
+
+    VkResult res = vkBeginCommandBuffer(mCommandBuffers[mCurrentFrame], &beginInfo);
+    if (res != VK_SUCCESS) {
+        throw std::runtime_error("Begin Command Buffer!");
+    }
+
+    VkRenderPassBeginInfo renderPassBeginInfo{};
+    renderPassBeginInfo.sType = VK_STRUCTURE_TYPE_RENDER_PASS_BEGIN_INFO;
+    renderPassBeginInfo.renderPass = mRenderPass;
+    renderPassBeginInfo.framebuffer = *mSwapchainFramebuffers[imageIndex]->GetVulkanFramebuffer();
+
+    renderPassBeginInfo.renderArea.offset = {0,0};
+    renderPassBeginInfo.renderArea.extent = mPluVkContext.SwapchainExtent;
+
+    VkClearValue clearColor = {0.0f, 0.0f, 0.0f, 1.0f};
+    renderPassBeginInfo.clearValueCount = 1;
+    renderPassBeginInfo.pClearValues = &clearColor;
+
+    vkCmdBeginRenderPass(mCommandBuffers[mCurrentFrame], &renderPassBeginInfo, VK_SUBPASS_CONTENTS_INLINE);
+    vkCmdBindPipeline(mCommandBuffers[mCurrentFrame], VK_PIPELINE_BIND_POINT_GRAPHICS, mPluVkContext.GraphicsPipeline);
+
+    VkViewport viewport{};
+    viewport.x = 0.0f;
+    viewport.y = 0.0f;
+    viewport.width = static_cast<float>(mPluVkContext.SwapchainExtent.width);
+    viewport.height = static_cast<float>(mPluVkContext.SwapchainExtent.height);
+    viewport.maxDepth = 1.0f;
+    viewport.minDepth = 0.0f;
+    vkCmdSetViewport(mCommandBuffers[mCurrentFrame], 0 , 1, &viewport);
+
+    VkRect2D scissor{};
+    scissor.offset = {.x = 0,.y = 0};
+    scissor.extent = mPluVkContext.SwapchainExtent;
+    vkCmdSetScissor(mCommandBuffers[mCurrentFrame], 0, 1, &scissor);
+
+    vkCmdEndRenderPass(mCommandBuffers[mCurrentFrame]);
+
+    res = vkEndCommandBuffer(mCommandBuffers[mCurrentFrame]);
+    if (res != VK_SUCCESS) {
+        throw std::runtime_error("End Command Buffer!");
+    }
+
+    VkSubmitInfo submitInfo{};
+    submitInfo.sType = VK_STRUCTURE_TYPE_SUBMIT_INFO;
+
+    VkSemaphore waitSemaphores[] = {mImageAvailableSemaphores[mCurrentFrame]};
+    VkPipelineStageFlags waitStages[] = {VK_PIPELINE_STAGE_COLOR_ATTACHMENT_OUTPUT_BIT};
+    submitInfo.waitSemaphoreCount = 1;
+    submitInfo.pWaitSemaphores = waitSemaphores;
+    submitInfo.pWaitDstStageMask = waitStages;
+
+    submitInfo.commandBufferCount = 1;
+    submitInfo.pCommandBuffers = &mCommandBuffers[mCurrentFrame];
+
+    VkSemaphore signalSemaphores[] = {mRenderFinishedSemaphores[mCurrentFrame]};
+    submitInfo.signalSemaphoreCount = 1;
+    submitInfo.pSignalSemaphores = signalSemaphores;
+
+    res = vkQueueSubmit(mPluVkContext.GraphicsQueue, 1, &submitInfo, mInFlightFences[mCurrentFrame]);
+    if (res != VK_SUCCESS) {
+        throw std::runtime_error("Queue Submit");
+    }
+
+    VkPresentInfoKHR presentInfo{};
+    presentInfo.sType = VK_STRUCTURE_TYPE_PRESENT_INFO_KHR;
+    presentInfo.waitSemaphoreCount = 1;
+    presentInfo.pWaitSemaphores = signalSemaphores;
+
+    VkSwapchainKHR swapchains[] = {mPluVkContext.Swapchain};
+    presentInfo.swapchainCount = 1;
+    presentInfo.pSwapchains = swapchains;
+    presentInfo.pImageIndices = &imageIndex;
+
+    vkQueuePresentKHR(mPluVkContext.GraphicsQueue, &presentInfo);
+    mCurrentFrame = (mCurrentFrame + 1) % FramesInFlight;
+
 }
 
 void Plu::VulkanGraphicsController::Shutdown()
 {
+    vkDeviceWaitIdle(mPluVkContext.LogicalDevice);
     mShaders.ForEach([this](auto idx, const auto& shader) {
         mAppInfo->AppObjectManager->DestroyObject(shader->GetObjectHandle());
     });

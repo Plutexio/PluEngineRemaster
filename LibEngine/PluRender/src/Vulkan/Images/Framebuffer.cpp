@@ -33,3 +33,8 @@ Plu::Framebuffer::~Framebuffer()
         vkDestroyFramebuffer(mPluVkContext->LogicalDevice, mFramebuffer, nullptr);
     }
 }
+
+VkFramebuffer* Plu::Framebuffer::GetVulkanFramebuffer()
+{
+    return &mFramebuffer;
+}

@@ -40,12 +40,13 @@ namespace Plu
         DynamicArray<TUsePointer<TextureView>> mSwapchainImageViews;
         DynamicArray<TUsePointer<Framebuffer>> mSwapchainFramebuffers;
 
-        StaticArray<VkCommandBuffer, FramesInFlight> mCommandBuffers;
-        StaticArray<VkSemaphore, FramesInFlight> mImageAvailableSemaphores;
-        StaticArray<VkSemaphore, FramesInFlight> mRenderFinishedSemaphores;
-        StaticArray<VkFence, FramesInFlight> mInFlightFences;
+        StaticArray<VkCommandBuffer, FramesInFlight> mCommandBuffers = {};
+        StaticArray<VkSemaphore, FramesInFlight> mImageAvailableSemaphores = {};
+        StaticArray<VkSemaphore, FramesInFlight> mRenderFinishedSemaphores = {};
+        StaticArray<VkFence, FramesInFlight> mInFlightFences = {};
 
         std::atomic_bool mIsReadyToRender = false;
+        UInt32 mCurrentFrame = 0;
 
         VkRenderPass mRenderPass = nullptr;
         VkDescriptorSetLayout mDescriptorSetLayout = nullptr;

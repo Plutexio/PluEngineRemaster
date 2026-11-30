@@ -83,7 +83,7 @@ bool Plu::PluEditor::OnInit()
     mEditorAppContext = new EditorAppContext;
     Plu::WindowProperties props;
     props.Title = "Plu Editor";
-    props.Borderless = true;
+    props.Borderless = false;
     mApplicationInfo.AppWindow = IWindow::PlutexCreateWindow(props, mObjectManager, &mApplicationInfo);
     TUsePointer<EditorProjectManager> projectManager = mObjectManager->CreateObject(EditorProjectManager::GetStaticClass());
     mEditorProjectManager = mObjectManager->GetObjectAsOwner<EditorProjectManager>(projectManager->GetObjectHandle());

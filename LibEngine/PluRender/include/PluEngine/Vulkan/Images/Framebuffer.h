@@ -11,7 +11,7 @@
 namespace Plu
 {
     class TextureView;
-    PLU_CLASS()
+    PLU_CLASS(Abstract)
     class PLURENDER_API Framebuffer : public EngineObject
     {
         REFLECTION_BODY_FRAMEBUFFER()
@@ -21,6 +21,8 @@ namespace Plu
     public:
         Framebuffer(TUsePointer<TextureView> view, UVec2 extent, VkRenderPass renderPass, PluVkContext* context);
         ~Framebuffer() override;
+
+        VkFramebuffer* GetVulkanFramebuffer();
     };
 }
 
