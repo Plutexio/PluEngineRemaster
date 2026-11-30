@@ -8,11 +8,15 @@
 #include "PluSTL/PluSTL_FWD.h"
 #include "PluEngine/Vulkan/CoreVk.h"
 #include "PluEngine/AssetTypes/Image/ImageInfo.h"
+#include "TextureImage.generated.h"
 
 namespace Plu
 {
-    class TextureImage
+    PLU_CLASS(Abstract)
+    class PLURENDER_API TextureImage : public EngineObject
     {
+        REFLECTION_BODY_TEXTUREIMAGE()
+    private:
         VkImage mImage = nullptr;
         VmaAllocation mImageAllocation = nullptr;
         TUsePointer<ImageInfo> mImageInfo;

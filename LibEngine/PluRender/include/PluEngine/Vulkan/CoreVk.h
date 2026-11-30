@@ -15,6 +15,8 @@ import vulkan_hpp
 
 namespace Plu
 {
+    static constexpr UInt32 FramesInFlight = 2;
+
     struct PluVkContext
     {
         VkInstance Instance;
@@ -30,6 +32,8 @@ namespace Plu
         VkDescriptorPool DescriptorPool;
         VmaAllocator Allocator;
         VkPhysicalDeviceProperties PhysicalDeviceProperties;
+
+        UInt32 GraphicsQueueIdx;
     };
 }
 

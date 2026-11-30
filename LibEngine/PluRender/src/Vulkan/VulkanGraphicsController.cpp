@@ -15,9 +15,11 @@
 #include "PluEngine/Render/Shaders/Shader.h"
 #include "PluEngine/Render/Shaders/ShaderManager.h"
 #include "PluEngine/ThreadPool/ThreadPool.h"
+#include "PluEngine/Vulkan/VkUtils.h"
 #include "PluEngine/Vulkan/Buffers/VertexBuffer.h"
 #include "PluSTL/Pointers/ThreadObjectCreation.h"
 #include "PluEngine/Vulkan/VulkanShader.h"
+#include "PluEngine/Vulkan/Images/Framebuffer.h"
 
 
 void Plu::VulkanGraphicsController::CreateInstance()
@@ -121,6 +123,8 @@ void Plu::VulkanGraphicsController::CreateLogicalDeviceAndQueues() {
     queueCreateInfo.queueFamilyIndex = graphicsQueueIdx;
     queueCreateInfo.queueCount = 1;
     queueCreateInfo.pQueuePriorities = &queuePriority;
+
+    mPluVkContext.GraphicsQueueIdx = graphicsQueueIdx;
 
     DynamicArray<const char*> deviceExtensions = {
         VK_KHR_SWAPCHAIN_EXTENSION_NAME
@@ -488,6 +492,72 @@ void Plu::VulkanGraphicsController::AllocateDescriptorSet()
     vkAllocateDescriptorSets(mPluVkContext.LogicalDevice, &descriptorSetAllocateInfo, &mDescriptorSet);
 }
 
+void Plu::VulkanGraphicsController::CreateSwapchainFramebuffers()
+{
+    UInt32 size = mSwapchainImageViews.Size();
+    mSwapchainFramebuffers.Resize(size);
+
+    ThreadObjectCreationContext ctx(GetMainThreadId());
+    ThreadCreationLock lock(ctx);
+
+    for (UInt32 i = 0; i < size; i++) {
+        mSwapchainFramebuffers[i] = mAppInfo->AppObjectManager->CreateObjectForThread<Framebuffer>(lock,mSwapchainImageViews[i], VkToGlm(mPluVkContext.SwapchainExtent), mRenderPass, &mPluVkContext);
+    }
+}
+
+void Plu::VulkanGraphicsController::CreateCommandPool()
+{
+    VkCommandPoolCreateInfo commandPoolCreateInfo{};
+    commandPoolCreateInfo.sType = VK_STRUCTURE_TYPE_COMMAND_POOL_CREATE_INFO;
+    commandPoolCreateInfo.flags = VK_COMMAND_POOL_CREATE_RESET_COMMAND_BUFFER_BIT;
+    commandPoolCreateInfo.queueFamilyIndex = mPluVkContext.GraphicsQueueIdx;
+
+    VkResult res = vkCreateCommandPool(mPluVkContext.LogicalDevice, &commandPoolCreateInfo, nullptr, &mPluVkContext.CommandPool);
+    if (res != VK_SUCCESS) {
+        throw std::runtime_error("CommandPool creation");
+    }
+}
+
+void Plu::VulkanGraphicsController::AllocateCommandBuffers()
+{
+    VkCommandBufferAllocateInfo commandBufferAllocateInfo{};
+    commandBufferAllocateInfo.sType = VK_STRUCTURE_TYPE_COMMAND_BUFFER_ALLOCATE_INFO;
+    commandBufferAllocateInfo.commandPool = mPluVkContext.CommandPool;
+    commandBufferAllocateInfo.level = VK_COMMAND_BUFFER_LEVEL_PRIMARY;
+    commandBufferAllocateInfo.commandBufferCount = FramesInFlight;
+
+    VkResult res = vkAllocateCommandBuffers(mPluVkContext.LogicalDevice, &commandBufferAllocateInfo, mCommandBuffers.Data());
+    if (res != VK_SUCCESS) {
+        throw std::runtime_error("CommandBuffer Allocation");
+    }
+}
+
+void Plu::VulkanGraphicsController::CreateFencesAndSemaphores()
+{
+    VkSemaphoreCreateInfo semaphoreCreateInfo{};
+    semaphoreCreateInfo.sType = VK_STRUCTURE_TYPE_SEMAPHORE_CREATE_INFO;
+
+    VkFenceCreateInfo fenceCreateInfo{};
+    fenceCreateInfo.sType = VK_STRUCTURE_TYPE_FENCE_CREATE_INFO;
+    fenceCreateInfo.flags = VK_FENCE_CREATE_SIGNALED_BIT;
+
+    for (UInt32 i = 0; i < FramesInFlight; i++) {
+        VkResult res = VK_NOT_READY;
+        res = vkCreateSemaphore(mPluVkContext.LogicalDevice, &semaphoreCreateInfo, nullptr, &mImageAvailableSemaphores[i]);
+        if (res != VK_SUCCESS) {
+            throw std::runtime_error("Semaphores Creation");
+        }
+        res = vkCreateSemaphore(mPluVkContext.LogicalDevice, &semaphoreCreateInfo, nullptr, &mRenderFinishedSemaphores[i]);
+        if (res != VK_SUCCESS) {
+            throw std::runtime_error("Semaphores Creation");
+        }
+        res = vkCreateFence(mPluVkContext.LogicalDevice, &fenceCreateInfo, nullptr, &mInFlightFences[i]);
+        if (res != VK_SUCCESS) {
+            throw std::runtime_error("Fences Creation");
+        }
+    }
+}
+
 void Plu::VulkanGraphicsController::LoadShaderInternal(const TUsePointer<Shader>& shader, bool lockMutex)
 {
     TOwningPointer<std::lock_guard<std::mutex>> guard = nullptr;
@@ -559,6 +629,11 @@ void Plu::VulkanGraphicsController::Init()
 
         CreatePipelineLayout();
         CreatePipeline();
+
+        CreateSwapchainFramebuffers();
+        CreateCommandPool();
+        AllocateCommandBuffers();
+        CreateFencesAndSemaphores();
 
         PLU_CORE_INFO("Initialized Vulkan Graphics API");
         mIsReadyToRender.store(true);

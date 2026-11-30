@@ -12,6 +12,7 @@
 
 namespace Plu
 {
+    class Framebuffer;
     class VulkanShader;
     class TextureView;
 
@@ -37,6 +38,13 @@ namespace Plu
     private:
         PluVkContext mPluVkContext = {};
         DynamicArray<TUsePointer<TextureView>> mSwapchainImageViews;
+        DynamicArray<TUsePointer<Framebuffer>> mSwapchainFramebuffers;
+
+        StaticArray<VkCommandBuffer, FramesInFlight> mCommandBuffers;
+        StaticArray<VkSemaphore, FramesInFlight> mImageAvailableSemaphores;
+        StaticArray<VkSemaphore, FramesInFlight> mRenderFinishedSemaphores;
+        StaticArray<VkFence, FramesInFlight> mInFlightFences;
+
         std::atomic_bool mIsReadyToRender = false;
 
         VkRenderPass mRenderPass = nullptr;
@@ -67,6 +75,11 @@ namespace Plu
         void CreateDescriptorPool();
         void CreateDescriptorSetLayout();
         void AllocateDescriptorSet();
+
+        void CreateSwapchainFramebuffers();
+        void CreateCommandPool();
+        void AllocateCommandBuffers();
+        void CreateFencesAndSemaphores();
 
         //Internals
         void LoadShaderInternal(const TUsePointer<Shader>& shader, bool lockMutex);
