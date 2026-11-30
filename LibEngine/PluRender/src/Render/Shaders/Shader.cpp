@@ -35,11 +35,17 @@ void Plu::Shader::LoadPrecompiledCodeFromDisk()
         return;
     }
     reader.Read(mBinaryData, sizeToRead);
+    mBinaryDataSize = sizeToRead;
 }
 
 void * Plu::Shader::GetPrecompiledCodePointer() const
 {
     return mBinaryData;
+}
+
+UInt64 Plu::Shader::GetPrecompiledCodeSize() const
+{
+    return mBinaryDataSize;
 }
 
 void Plu::Shader::FreePrecompiledCode()

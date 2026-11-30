@@ -28,8 +28,6 @@ EngineObjectManager::~EngineObjectManager()
 
 DynamicArray<String> EngineObjectManager::GetObjectNames(UInt32 numElements)
 {
-	// Use-only reader (any thread): observe each slot through a TUsePointer so the
-	// deref never goes through the owning operator-> (which asserts owner-thread).
 	std::shared_lock lock(mMutex);
 	DynamicArray<String> names;
 	UInt32 numObjects = mObjects.Size();
@@ -54,8 +52,6 @@ UInt32 EngineObjectManager::GetNumberOfObjects()
 
 TUsePointer<EngineObject> EngineObjectManager::GetObjectOnIndex(UInt32 idx)
 {
-	// Returning an owning slot into a TUsePointer return type goes through the
-	// owning->use converting ctor (weakCount only), so this is already use-only.
 	std::shared_lock lock(mMutex);
 	if (idx < mObjects.Size()) {
 		try {
@@ -69,8 +65,6 @@ TUsePointer<EngineObject> EngineObjectManager::GetObjectOnIndex(UInt32 idx)
 
 DynamicArray<EngineObjectHandle> EngineObjectManager::GetAllObjectsOfClass(TypeInfo* parent)
 {
-	// Slow editor-only sweep; main-thread-only (derefs owning pointers). shared_lock
-	// guards the iteration against a concurrent writer reallocating the slot-map.
 	CheckOwnerThread();
 	std::shared_lock lock(mMutex);
 	std::chrono::high_resolution_clock::time_point start = std::chrono::high_resolution_clock::now();
@@ -78,8 +72,6 @@ DynamicArray<EngineObjectHandle> EngineObjectManager::GetAllObjectsOfClass(TypeI
 	//Let's fucking GO!
 	for (const TOwningPointer<EngineObject>& obj : mObjects) {
 		if (!obj) continue;
-		// Observe through a use-pointer: the slot may be owned by another thread (e.g. a
-		// render-owned Texture), so the owning operator-> would trip the affinity assert.
 		TUsePointer<EngineObject> use(obj);
 		TypeInfo* classOfObj = use->GetClass();
 		if (classOfObj->IsDerivedOfOrSame(parent)) {
@@ -144,8 +136,6 @@ EngineObjectHandle EngineObjectManager::RegisterObjectForThread(ThreadCreationLo
 		handle = created->mHandle;
 	}
 
-	// Runs after the lock has flipped the owner, so nobody can see an object this thread still
-	// owns. From here on the owner may only be moved: it belongs to the target thread.
 	lock.OnRelease([this, slot, owner = std::move(created)]() mutable {
 		PLU_PROFILE_SCOPE("EngineObjectManager::PublishObject");
 		std::unique_lock guard(mMutex);
@@ -158,8 +148,6 @@ TUsePointer<EngineObject> EngineObjectManager::CreateObject(const TypeInfo *Clas
 {
 	PLU_CORE_ASSERT(!ThreadCreationLock::IsAnyOpenOnThisThread(),
 		"CreateObject would publish an object this thread still owns: use CreateObjectForThread under a ThreadCreationLock")
-	// Construct OUTSIDE the mutex — Construct()/Python instantiation may itself create
-	// engine objects, and the slot-map mutex is non-recursive (see CreateObject<T>).
 	TOwningPointer<EngineObject> created;
 	if (Class->IsPythonType) {
 		PLU_CORE_ASSERT(EngineObjectManager::PythonObjectFactory,
@@ -190,11 +178,6 @@ TUsePointer<EngineObject> EngineObjectManager::CreateObjectForThread(ThreadCreat
 
 void EngineObjectManager::DestroyObject(const EngineObjectHandle &handle)
 {
-	// Detach the slot under the lock, then drop the owning ref AFTER releasing it.
-	// ~EngineObject may recursively destroy children (or otherwise re-enter the manager),
-	// and std::shared_mutex is non-recursive — running the destructor while holding the
-	// lock would deadlock/crash. Move the ref out, update bookkeeping, unlock, then let
-	// `condemned` fall out of scope to run the (possibly recursive) destruction unlocked.
 	TOwningPointer<EngineObject> condemned;
 	{
 		std::unique_lock lock(mMutex);
@@ -204,7 +187,6 @@ void EngineObjectManager::DestroyObject(const EngineObjectHandle &handle)
 		mFreeList.PushBack(id);
 		++mGenerations[id];
 	}
-	// lock released — destruction (and any re-entrant DestroyObject) is now safe.
 }
 
 bool EngineObjectManager::IsValidUnlocked(const EngineObjectHandle &handle) const

@@ -8,9 +8,11 @@
 #include "PluEngine/Render/GraphicsAPIController.h"
 #include "PluEngine/Vulkan/CoreVk.h"
 #include "VulkanGraphicsController.generated.h"
+#include "PluSTL/Concurrent/ConcurrentArray.h"
 
 namespace Plu
 {
+    class VulkanShader;
     class TextureView;
 
     struct PushConstants
@@ -41,6 +43,13 @@ namespace Plu
         VkDescriptorSetLayout mDescriptorSetLayout = nullptr;
         VkDescriptorSet mDescriptorSet = nullptr;
 
+        ConcurrentArray<TUsePointer<VulkanShader>> mShaders;
+        ConcurrentArray<TUsePointer<Shader>> mLoadedShaders;
+
+        std::atomic_bool mRebuildPipeline = false;
+
+        //When any modifications to Pipelines or Shaders happen
+        std::mutex mPipelineShaderMutex;
 
         void CreateInstance();
         void ChoosePhysicalDevice(PhysicalDevicePreference preference);
@@ -58,6 +67,12 @@ namespace Plu
         void CreateDescriptorPool();
         void CreateDescriptorSetLayout();
         void AllocateDescriptorSet();
+
+        //Internals
+        void LoadShaderInternal(const TUsePointer<Shader>& shader, bool lockMutex);
+
+        //Cleanup
+        void DestroyPipeline() const;
     public:
         VulkanGraphicsController() = default;
         ~VulkanGraphicsController() override = default;
@@ -69,7 +84,12 @@ namespace Plu
         bool IsReadyToRender() override;
         String APIShaderLangName() override;
 
+        void LoadShader(TUsePointer<Shader> shader) override;
+
+        void RequestPipelineRebuild();
+
         void Init() override;
+        void OnUpdate(float deltaTime) override;
         void Shutdown() override;
     };
 }

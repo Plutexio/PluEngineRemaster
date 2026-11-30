@@ -11,6 +11,8 @@
 
 namespace Plu
 {
+    class Shader;
+
     struct ShaderFrameData
     {
         Matrix4 ProjectionMatrix;
@@ -34,7 +36,10 @@ namespace Plu
         virtual bool IsReadyToRender() = 0;
         virtual String APIShaderLangName() = 0;
 
+        virtual void LoadShader(TUsePointer<Shader> shader) = 0;
+
         virtual void Init() = 0;
+        virtual void OnUpdate(float deltaTime) = 0;
         virtual void Shutdown() = 0;
     };
 }

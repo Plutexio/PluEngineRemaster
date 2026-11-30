@@ -119,7 +119,7 @@ namespace Plu
             return;
         }
 
-        mApplicationInfo.AppShaderManager->CompileShader("/home/Plutex/CLionProjects/PluEngine/EngineAssets/Shaders/basicTriangle.slang");
+        mApplicationInfo.AppShaderManager->CompileShader("/home/Plutex/CLionProjects/PluEngine/EngineAssets/Shaders/basicTriangle.slang", true);
 
         mApplicationInfo.AppWindowsManager->RegisterWindow(
             mObjectManager->GetObjectAsOwner<IWindow>(*mApplicationInfo.AppWindow->GetEngineObjectHandle()));
@@ -209,6 +209,10 @@ namespace Plu
                 PLU_PROFILE_SCOPE("Input EndFrame");
                 mApplicationInfo.AppInputManager->EndFrame();
             }
+            {
+                PLU_PROFILE_SCOPE("Graphics API OnUpdate");
+                mApplicationInfo.AppGraphicsApiController->OnUpdate(deltaTime);
+            }
             // Exit wins over travel: there is no point in loading a world for a game that is ending.
             if (mGameExitRequested) ProcessGameExitRequest();
             else if (mApplicationInfo.AppScenesManager) mApplicationInfo.AppScenesManager->ProcessPendingConnect();
@@ -237,7 +241,7 @@ namespace Plu
     {
         PLU_TIMER_START("EngineEnd");
         OnShutdown();
-        // Missing when initialization failed early.
+        if (mApplicationInfo.AppGraphicsApiController) mApplicationInfo.AppGraphicsApiController->Shutdown();
         if (mApplicationInfo.AppInputManager) mApplicationInfo.AppInputManager->Shutdown();
         mApplicationInfo.AppWindowsManager->Shutdown();
         mApplicationInfo.AppPlatform->Shutdown();

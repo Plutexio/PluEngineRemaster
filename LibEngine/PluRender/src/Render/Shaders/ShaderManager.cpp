@@ -15,6 +15,7 @@
 #include "PluEngine/ThreadPool/ThreadPool.h"
 #include "PluSTL/Pointers/ThreadObjectCreation.h"
 #include "PluEngine/Render/Shaders/Shader.h"
+#include "PluEngine/Vulkan/VulkanGraphicsController.h"
 
 thread_local Slang::ComPtr<slang::IGlobalSession> gSlangGlobalSession;
 thread_local DynamicArray<slang::TargetDesc> gSlangTargets;
@@ -128,9 +129,9 @@ void Plu::ShaderManager::Init(ApplicationInfo *appInfo)
     mAppInfo = appInfo;
 }
 
-void Plu::ShaderManager::CompileShader(Path slangShaderPath)
+void Plu::ShaderManager::CompileShader(Path slangShaderPath, bool addToGraphicsController)
 {
-    mAppInfo->AppThreadPool->Run([slangShaderPath, this]() {
+    mAppInfo->AppThreadPool->Run([slangShaderPath, this, addToGraphicsController]() {
         Path res = CompileShaderOnWorker(slangShaderPath, mAppInfo);
         if (res == "") return;
         ThreadObjectCreationContext ctx(GetMainThreadId());
@@ -139,6 +140,11 @@ void Plu::ShaderManager::CompileShader(Path slangShaderPath)
         shader->mPathToAPILang = res;
         shader->mPathToSlang = slangShaderPath;
         mShaders.PushBack(shader);
+        if (addToGraphicsController) {
+            if (dynamic_cast<VulkanGraphicsController*>(mAppInfo->AppGraphicsApiController.GetRaw())) {
+                dynamic_cast<VulkanGraphicsController*>(mAppInfo->AppGraphicsApiController.GetRaw())->RequestPipelineRebuild();
+            }
+        }
     }, ETaskPrority::BACKGROUND);
 }
 

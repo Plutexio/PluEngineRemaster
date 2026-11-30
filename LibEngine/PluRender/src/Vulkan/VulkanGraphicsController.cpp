@@ -12,9 +12,12 @@
 #include "PluEngine/Platform/Window.h"
 #include "PluBase/Types.h"
 #include "PluEngine/Core/Objects/EngineObjectManager.h"
+#include "PluEngine/Render/Shaders/Shader.h"
+#include "PluEngine/Render/Shaders/ShaderManager.h"
 #include "PluEngine/ThreadPool/ThreadPool.h"
 #include "PluEngine/Vulkan/Buffers/VertexBuffer.h"
 #include "PluSTL/Pointers/ThreadObjectCreation.h"
+#include "PluEngine/Vulkan/VulkanShader.h"
 
 
 void Plu::VulkanGraphicsController::CreateInstance()
@@ -320,25 +323,26 @@ void Plu::VulkanGraphicsController::CreatePipelineLayout()
 
 void Plu::VulkanGraphicsController::CreatePipeline()
 {
-    VkShaderModule shaderModule;
-    res = vkCreateShaderModule(device, &shaderModuleCreateInfo, nullptr, &shaderModule);
-    if (res != VK_SUCCESS) {
-        PLU_CORE_ERROR("Error creating Shader Module! Code {}", static_cast<Int64>(res));
-        return;
-    }
+    std::lock_guard guard(mPipelineShaderMutex);
 
-    DynamicArray<VkPipelineShaderStageCreateInfo> shaderStages = {
-        {
+    ConcurrentArray<TUsePointer<Shader>>* shaders = mAppInfo->AppShaderManager->GetAllShaders();
+    shaders->ForEach([this](auto, const auto& shader) {
+        LoadShaderInternal(shader, false);
+    });
+
+    DynamicArray<VkPipelineShaderStageCreateInfo> shaderStages;
+    mShaders.ForEach([&shaderStages](auto idx, const auto& shader) {
+        shaderStages.PushBack({
             .sType = VK_STRUCTURE_TYPE_PIPELINE_SHADER_STAGE_CREATE_INFO,
             .stage = VK_SHADER_STAGE_VERTEX_BIT,
-            .module = shaderModule, .pName = "main"
-        },
-        {
+            .module = *shader->GetVulkanShader(), .pName = "main"
+        });
+        shaderStages.PushBack({
             .sType = VK_STRUCTURE_TYPE_PIPELINE_SHADER_STAGE_CREATE_INFO,
             .stage = VK_SHADER_STAGE_FRAGMENT_BIT,
-            .module = shaderModule, .pName = "main"
-        }
-    };
+            .module = *shader->GetVulkanShader(), .pName = "main"
+        });
+    });
 
     DynamicArray<VkDynamicState> dynamicStates = {
         VK_DYNAMIC_STATE_VIEWPORT,
@@ -408,7 +412,7 @@ void Plu::VulkanGraphicsController::CreatePipeline()
 
     VkGraphicsPipelineCreateInfo pipelineCreateInfo{};
     pipelineCreateInfo.sType = VK_STRUCTURE_TYPE_GRAPHICS_PIPELINE_CREATE_INFO;
-    pipelineCreateInfo.stageCount = 2;
+    pipelineCreateInfo.stageCount = shaderStages.Size();
     pipelineCreateInfo.pStages = shaderStages.Data();
 
     pipelineCreateInfo.pVertexInputState = &vertexInputStateCreateInfo;
@@ -484,6 +488,35 @@ void Plu::VulkanGraphicsController::AllocateDescriptorSet()
     vkAllocateDescriptorSets(mPluVkContext.LogicalDevice, &descriptorSetAllocateInfo, &mDescriptorSet);
 }
 
+void Plu::VulkanGraphicsController::LoadShaderInternal(const TUsePointer<Shader>& shader, bool lockMutex)
+{
+    TOwningPointer<std::lock_guard<std::mutex>> guard = nullptr;
+    if (lockMutex) {
+        guard = CreateOwning<std::lock_guard<std::mutex>>(mPipelineShaderMutex);
+    }
+    if (mLoadedShaders.Contains(shader)) return;
+    shader->LoadPrecompiledCodeFromDisk();
+
+    ThreadObjectCreationContext ctx(GetMainThreadId());
+    ThreadCreationLock lock(ctx);
+
+    TUsePointer<APIShader> newApiShader = mAppInfo->AppObjectManager->CreateObjectForThread<VulkanShader>(lock);
+    if (newApiShader->CreateShader(shader, &mPluVkContext)) {
+        mShaders.PushBack(newApiShader);
+        mLoadedShaders.PushBack(shader);
+    } else {
+        shader->FreePrecompiledCode();
+        mAppInfo->AppObjectManager->DestroyObject(newApiShader->GetObjectHandle());
+    }
+}
+
+void Plu::VulkanGraphicsController::DestroyPipeline() const
+{
+    if (mPluVkContext.GraphicsPipeline) {
+        vkDestroyPipeline(mPluVkContext.LogicalDevice, mPluVkContext.GraphicsPipeline, nullptr);
+    }
+}
+
 bool Plu::VulkanGraphicsController::IsReadyToRender()
 {
     return mIsReadyToRender.load();
@@ -492,6 +525,16 @@ bool Plu::VulkanGraphicsController::IsReadyToRender()
 Plu::String Plu::VulkanGraphicsController::APIShaderLangName()
 {
     return "SpirV";
+}
+
+void Plu::VulkanGraphicsController::LoadShader(TUsePointer<Shader> shader)
+{
+    LoadShaderInternal(shader, true);
+}
+
+void Plu::VulkanGraphicsController::RequestPipelineRebuild()
+{
+    mRebuildPipeline.store(true);
 }
 
 void Plu::VulkanGraphicsController::Init()
@@ -507,12 +550,39 @@ void Plu::VulkanGraphicsController::Init()
         CreateSwapchain();
         CreateSwapchainImageViews();
 
+        CreateRenderPass();
+
+        CreateDescriptorPool();
+        CreateDescriptorSetLayout();
+        AllocateDescriptorSet();
+
+        CreatePipelineLayout();
+        CreatePipeline();
+
         PLU_CORE_INFO("Initialized Vulkan Graphics API");
         mIsReadyToRender.store(true);
     });
 }
 
+void Plu::VulkanGraphicsController::OnUpdate(float deltaTime)
+{
+    if (mRebuildPipeline.load() && mIsReadyToRender.load()) {
+        mRebuildPipeline.store(false);
+        mAppInfo->AppThreadPool->Run([this]() {
+            PLU_CORE_INFO("Rebuilding Pipeline...");
+            DestroyPipeline();
+            CreatePipeline();
+            PLU_CORE_INFO("Rebuilt Pipeline!");
+        });
+    }
+}
+
 void Plu::VulkanGraphicsController::Shutdown()
 {
-
+    mShaders.ForEach([this](auto idx, const auto& shader) {
+        mAppInfo->AppObjectManager->DestroyObject(shader->GetObjectHandle());
+    });
+    mLoadedShaders.ForEach([](auto idx, const auto& shader) {
+        shader->FreePrecompiledCode();
+    });
 }

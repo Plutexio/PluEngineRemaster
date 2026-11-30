@@ -23,6 +23,7 @@ namespace Plu
         Path mPathToAPILang;
 
         void* mBinaryData = nullptr;
+        UInt64 mBinaryDataSize = 0;
     public:
         Shader();
         ~Shader() override;
@@ -30,8 +31,10 @@ namespace Plu
         Path GetPathToPrecompiledCode();
         Path GetPathToSlang();
 
+
         void LoadPrecompiledCodeFromDisk();
         [[nodiscard]] void* GetPrecompiledCodePointer() const;
+        [[nodiscard]] UInt64 GetPrecompiledCodeSize() const;
         void FreePrecompiledCode();
     };
 }
