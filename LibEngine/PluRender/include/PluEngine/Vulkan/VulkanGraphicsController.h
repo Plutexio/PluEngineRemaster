@@ -72,7 +72,7 @@ namespace Plu
         void LoadShaderInternal(const TUsePointer<Shader>& shader, bool lockMutex);
 
         //Cleanup
-        void DestroyPipeline() const;
+        void DestroyPipeline();
     public:
         VulkanGraphicsController() = default;
         ~VulkanGraphicsController() override = default;

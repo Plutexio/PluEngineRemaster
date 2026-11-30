@@ -510,8 +510,9 @@ void Plu::VulkanGraphicsController::LoadShaderInternal(const TUsePointer<Shader>
     }
 }
 
-void Plu::VulkanGraphicsController::DestroyPipeline() const
+void Plu::VulkanGraphicsController::DestroyPipeline()
 {
+    std::lock_guard guard(mPipelineShaderMutex);
     if (mPluVkContext.GraphicsPipeline) {
         vkDestroyPipeline(mPluVkContext.LogicalDevice, mPluVkContext.GraphicsPipeline, nullptr);
     }
