@@ -73,7 +73,7 @@ namespace Plu
 
         void CreateRenderPass();
         void CreatePipelineLayout();
-        void CreatePipeline();
+        void CreatePipeline(bool lockMutex = true);
 
         void CreateDescriptorPool();
         void CreateDescriptorSetLayout();
@@ -88,7 +88,7 @@ namespace Plu
         void RenderWindow(UInt32 window, UInt32 imageIdx);
 
         //Cleanup
-        void DestroyPipeline();
+        void DestroyPipeline(bool lockMutex);
         void CleanupAfterWindow(TUsePointer<IWindow> window);
     public:
         VulkanGraphicsController() = default;

@@ -17,10 +17,10 @@ namespace Plu
         REFLECTION_BODY_TEXTUREVIEW()
     private:
         VkImageView mImageView;
-        PluVkContext mContext;
+        PluVkContext* mContext;
     public:
-        TextureView(TextureImage* textureImage, PluVkContext context);
-        TextureView(VkImage image, VkFormat format, PluVkContext context);
+        TextureView(TextureImage* textureImage, PluVkContext* context);
+        TextureView(VkImage image, VkFormat format, PluVkContext* context);
         ~TextureView();
 
         VkImageView* GetVulkanImageView();

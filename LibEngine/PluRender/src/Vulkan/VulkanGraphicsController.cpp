@@ -255,7 +255,7 @@ void Plu::VulkanGraphicsController::CreateSwapchainImageViews(TUsePointer<IWindo
     ThreadCreationLock lock(ctx);
 
     for (UInt32 i = 0; i < imageCount; i++) {
-        mPluVkContext.WindowContexts[window->GetWindowID()].Views[i] = mAppInfo->AppObjectManager->CreateObjectForThread<TextureView>(lock,swapchainImages[i], SwapchainImageFormat, mPluVkContext);
+        mPluVkContext.WindowContexts[window->GetWindowID()].Views[i] = mAppInfo->AppObjectManager->CreateObjectForThread<TextureView>(lock,swapchainImages[i], SwapchainImageFormat, &mPluVkContext);
     }
 }
 
@@ -365,9 +365,12 @@ void Plu::VulkanGraphicsController::CreatePipelineLayout()
     }
 }
 
-void Plu::VulkanGraphicsController::CreatePipeline()
+void Plu::VulkanGraphicsController::CreatePipeline(bool lockMutex)
 {
-    std::lock_guard guard(mPipelineShaderMutex);
+    TOwningPointer<std::lock_guard<std::mutex>> guard = nullptr;
+    if (lockMutex) {
+        guard = CreateOwning<std::lock_guard<std::mutex>>(mPipelineShaderMutex);
+    }
 
     ConcurrentArray<TUsePointer<Shader>>* shaders = mAppInfo->AppShaderManager->GetAllShaders();
     shaders->ForEach([this](auto, const auto& shader) {
@@ -584,16 +587,23 @@ void Plu::VulkanGraphicsController::LoadShaderInternal(const TUsePointer<Shader>
     }
 }
 
-void Plu::VulkanGraphicsController::DestroyPipeline()
+void Plu::VulkanGraphicsController::DestroyPipeline(bool lockMutex)
 {
-    std::lock_guard guard(mPipelineShaderMutex);
+    TOwningPointer<std::lock_guard<std::mutex>> guard = nullptr;
+    if (lockMutex) {
+        guard = CreateOwning<std::lock_guard<std::mutex>>(mPipelineShaderMutex);
+    }
     if (mPluVkContext.GraphicsPipeline) {
         vkDestroyPipeline(mPluVkContext.LogicalDevice, mPluVkContext.GraphicsPipeline, nullptr);
     }
+    mPluVkContext.GraphicsPipeline = nullptr;
 }
 
 void Plu::VulkanGraphicsController::CleanupAfterWindow(TUsePointer<IWindow> window)
 {
+    std::lock_guard guard(mSwapchainMutex);
+    if (!mHandledWindows.Contains(window->GetWindowID())) return;
+    vkDeviceWaitIdle(mPluVkContext.LogicalDevice);
     mHandledWindows.Remove(window->GetWindowID());
     PluVkWindowContext* windowCtx = &mPluVkContext.WindowContexts[window->GetWindowID()];
     for (auto framebuffer : windowCtx->Framebuffers) {
@@ -610,6 +620,7 @@ void Plu::VulkanGraphicsController::CleanupAfterWindow(TUsePointer<IWindow> wind
     }
     vkDestroySwapchainKHR(mPluVkContext.LogicalDevice, windowCtx->Swapchain, nullptr);
     vkDestroySurfaceKHR(mPluVkContext.Instance, windowCtx->Surface, nullptr);
+    mPluVkContext.WindowContexts.Remove(window->GetWindowID());
 }
 
 bool Plu::VulkanGraphicsController::IsReadyToRender()
@@ -674,7 +685,7 @@ void Plu::VulkanGraphicsController::Init()
         AllocateDescriptorSet();
 
         CreatePipelineLayout();
-        CreatePipeline();
+        CreatePipeline(true);
 
         CreateCommandPool();
         AllocateCommandBuffers();
@@ -723,20 +734,19 @@ void Plu::VulkanGraphicsController::RenderWindow(UInt32 window, UInt32 imageIdx)
 
 void Plu::VulkanGraphicsController::OnUpdate(float deltaTime)
 {
-    if (mRebuildPipeline.load() && mIsReadyToRender.load()) {
-        mRebuildPipeline.store(false);
-        mAppInfo->AppThreadPool->Run([this]() {
-            PLU_CORE_INFO("Rebuilding Pipeline...");
-            DestroyPipeline();
-            CreatePipeline();
-            PLU_CORE_INFO("Rebuilt Pipeline!");
-        });
-    }
-
     std::lock_guard guardPipeline(mPipelineShaderMutex);
     std::lock_guard guardSwapchain(mSwapchainMutex);
 
-    if (mHandledWindows.IsEmpty()) return;
+    if (mRebuildPipeline.load() && mIsReadyToRender.load()) {
+        mRebuildPipeline.store(false);
+        vkDeviceWaitIdle(mPluVkContext.LogicalDevice);
+        PLU_CORE_INFO("Rebuilding Pipeline...");
+        DestroyPipeline(false);
+        CreatePipeline(false);
+        PLU_CORE_INFO("Rebuilt Pipeline!");
+    }
+
+    if (mHandledWindows.IsEmpty() || !mIsReadyToRender.load()) return;
 
     //Actual render
     vkWaitForFences(mPluVkContext.LogicalDevice, 1, &mInFlightFences[mCurrentFrame], VK_TRUE, std::numeric_limits<UInt64>::max());
@@ -752,7 +762,7 @@ void Plu::VulkanGraphicsController::OnUpdate(float deltaTime)
             VK_NULL_HANDLE,
             &imageIndex
         );
-        if (res == VK_SUCCESS) {
+        if (res == VK_SUCCESS || res == VK_SUBOPTIMAL_KHR) {
             acquiredImages.PushBack({data, imageIndex});
         }
     });
@@ -792,15 +802,18 @@ void Plu::VulkanGraphicsController::OnUpdate(float deltaTime)
     VkSubmitInfo submitInfo{};
     submitInfo.sType = VK_STRUCTURE_TYPE_SUBMIT_INFO;
 
-    VkPipelineStageFlags waitStages[] = {VK_PIPELINE_STAGE_COLOR_ATTACHMENT_OUTPUT_BIT};
-    submitInfo.waitSemaphoreCount = 1;
+    DynamicArray<VkPipelineStageFlags> waitStages(acquiredImages.Size());
+    for (UInt32 i = 0; i < acquiredImages.Size(); i++) {
+        waitStages.PushBack(VK_PIPELINE_STAGE_COLOR_ATTACHMENT_OUTPUT_BIT);
+    }
+    submitInfo.waitSemaphoreCount = acquiredImages.Size();
     submitInfo.pWaitSemaphores = waitSemaphores;
-    submitInfo.pWaitDstStageMask = waitStages;
+    submitInfo.pWaitDstStageMask = waitStages.Data();
 
     submitInfo.commandBufferCount = 1;
     submitInfo.pCommandBuffers = &mCommandBuffers[mCurrentFrame];
 
-    submitInfo.signalSemaphoreCount = 1;
+    submitInfo.signalSemaphoreCount = acquiredImages.Size();
     submitInfo.pSignalSemaphores = signalSemaphores;
 
     res = vkQueueSubmit(mPluVkContext.GraphicsQueue, 1, &submitInfo, mInFlightFences[mCurrentFrame]);
@@ -810,7 +823,7 @@ void Plu::VulkanGraphicsController::OnUpdate(float deltaTime)
 
     VkPresentInfoKHR presentInfo{};
     presentInfo.sType = VK_STRUCTURE_TYPE_PRESENT_INFO_KHR;
-    presentInfo.waitSemaphoreCount = 1;
+    presentInfo.waitSemaphoreCount = acquiredImages.Size();
     presentInfo.pWaitSemaphores = signalSemaphores;
 
     presentInfo.swapchainCount = acquiredImages.Size();
@@ -821,12 +834,15 @@ void Plu::VulkanGraphicsController::OnUpdate(float deltaTime)
     mCurrentFrame = (mCurrentFrame + 1) % FramesInFlight;
 
     free(indicies);
+    free(signalSemaphores);
+    free(waitSemaphores);
     free(swapchains);
 }
 
 void Plu::VulkanGraphicsController::Shutdown()
 {
-    vkDeviceWaitIdle(mPluVkContext.LogicalDevice);
+    if (mPluVkContext.LogicalDevice) vkDeviceWaitIdle(mPluVkContext.LogicalDevice);
+    CleanupAfterWindow(mAppInfo->AppWindow);
     mShaders.ForEach([this](auto idx, const auto& shader) {
         mAppInfo->AppObjectManager->DestroyObject(shader->GetObjectHandle());
     });
