@@ -68,7 +68,7 @@ UInt32 Plu::EditorWindowsManager::CreateEditorWindow(EEditorWindowKind kind, con
 	props.Title = StripImGuiIDFromName(title);
 	// Borderless like the main window: the editor draws its own title bar and window controls,
 	// and SDL's hit test handles dragging and resizing.
-	props.Borderless = false;
+	props.Borderless = true;
 	props.InitImGui = true;
 	props.Width = kind == EEditorWindowKind::SinglePanel ? 600 : 1000;
 	props.Height = kind == EEditorWindowKind::SinglePanel ? 450 : 720;

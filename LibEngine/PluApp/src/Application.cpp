@@ -102,7 +102,7 @@ namespace Plu
             ShutdownEnter();
             return;
         }
-        mApplicationInfo.AppWindow->Init();
+        mApplicationInfo.AppWindowsManager->ProcessPendingWindows();
 
         if (!mApplicationInfo.AppWindow->IsRunning()) {
             PLU_CORE_CRITICAL("Main window failed to initialize! Aborting launch!");
@@ -118,8 +118,6 @@ namespace Plu
             ShutdownEnter();
             return;
         }
-
-        mApplicationInfo.AppShaderManager->CompileShader("/home/Plutex/CLionProjects/PluEngine/EngineAssets/Shaders/basicTriangle.slang", true);
 
         mApplicationInfo.AppWindowsManager->RegisterWindow(
             mObjectManager->GetObjectAsOwner<IWindow>(*mApplicationInfo.AppWindow->GetEngineObjectHandle()));

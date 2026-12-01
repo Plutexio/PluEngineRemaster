@@ -77,7 +77,7 @@ bool Plu::PluEditor::OnInit()
     Plu::WindowProperties props;
     props.Title = "Plu Editor";
     props.Borderless = false;
-    mApplicationInfo.AppWindow = IWindow::PlutexCreateWindow(props, mObjectManager, &mApplicationInfo);
+    mApplicationInfo.AppWindow = mApplicationInfo.AppWindowsManager->RequestNewWindow(props);
     TUsePointer<EditorProjectManager> projectManager = mObjectManager->CreateObject(EditorProjectManager::GetStaticClass());
     mEditorProjectManager = mObjectManager->GetObjectAsOwner<EditorProjectManager>(projectManager->GetObjectHandle());
     mEditorProjectManager->SetEditorAppContext(mEditorAppContext, &mApplicationInfo);
@@ -149,10 +149,6 @@ void Plu::PluEditor::OnPostInit()
         if (!path) return;
         mPathsToImport.PushBack(*path);
     });
-
-    mEditorAppContext->EditorWindowsManager->CreateEditorWindow(EEditorWindowKind::Dockspace, "Test 1");
-    mEditorAppContext->EditorWindowsManager->CreateEditorWindow(EEditorWindowKind::Dockspace, "Test 2");
-    mEditorAppContext->EditorWindowsManager->CreateEditorWindow(EEditorWindowKind::Dockspace, "Test 3");
 
     return;
     ImGui::SetCurrentContext(mApplicationInfo.AppWindow->GetImGuiContext());
