@@ -9,6 +9,7 @@
 #include "PluEngine/Vulkan/CoreVk.h"
 #include "VulkanGraphicsController.generated.h"
 #include "PluSTL/Concurrent/ConcurrentArray.h"
+#include "PluSTL/Concurrent/ConcurrentHashSet.h"
 
 namespace Plu
 {
@@ -37,13 +38,15 @@ namespace Plu
         REFLECTION_BODY_VULKANGRAPHICSCONTROLLER()
     private:
         PluVkContext mPluVkContext = {};
-        DynamicArray<TUsePointer<TextureView>> mSwapchainImageViews;
-        DynamicArray<TUsePointer<Framebuffer>> mSwapchainFramebuffers;
+        HashMap<UInt32, DynamicArray<TUsePointer<TextureView>>> mSwapchainImageViews;
+        HashMap<UInt32, DynamicArray<TUsePointer<Framebuffer>>> mSwapchainFramebuffers;
 
         StaticArray<VkCommandBuffer, FramesInFlight> mCommandBuffers = {};
         StaticArray<VkSemaphore, FramesInFlight> mImageAvailableSemaphores = {};
         StaticArray<VkSemaphore, FramesInFlight> mRenderFinishedSemaphores = {};
         StaticArray<VkFence, FramesInFlight> mInFlightFences = {};
+
+        ConcurrentHashSet<UInt32> mHandledWindows;
 
         std::atomic_bool mIsReadyToRender = false;
         UInt32 mCurrentFrame = 0;
@@ -59,15 +62,17 @@ namespace Plu
 
         //When any modifications to Pipelines or Shaders happen
         std::mutex mPipelineShaderMutex;
+        std::mutex mSwapchainMutex;
 
         void CreateInstance();
         void ChoosePhysicalDevice(PhysicalDevicePreference preference);
         void CreateLogicalDeviceAndQueues();
         void CreateAllocator();
-        void CreateSurface();
 
-        void CreateSwapchain();
-        void CreateSwapchainImageViews();
+        void CreateSurface(TUsePointer<IWindow> window);
+        void CreateSwapchain(TUsePointer<IWindow> window);
+        void CreateSwapchainImageViews(TUsePointer<IWindow> window);
+        void CreateSwapchainFramebuffers(TUsePointer<IWindow> window);
 
         void CreateRenderPass();
         void CreatePipelineLayout();
@@ -77,13 +82,13 @@ namespace Plu
         void CreateDescriptorSetLayout();
         void AllocateDescriptorSet();
 
-        void CreateSwapchainFramebuffers();
         void CreateCommandPool();
         void AllocateCommandBuffers();
         void CreateFencesAndSemaphores();
 
         //Internals
         void LoadShaderInternal(const TUsePointer<Shader>& shader, bool lockMutex);
+        std::pair<UInt32, UInt32> RenderWindow(UInt32 window);
 
         //Cleanup
         void DestroyPipeline();
@@ -99,6 +104,7 @@ namespace Plu
         String APIShaderLangName() override;
 
         void LoadShader(TUsePointer<Shader> shader) override;
+        void HandleNewWindow(TUsePointer<IWindow> window) override;
 
         void RequestPipelineRebuild();
 

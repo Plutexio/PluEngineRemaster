@@ -11,6 +11,7 @@
 
 namespace Plu
 {
+    class IWindow;
     class Shader;
 
     struct ShaderFrameData
@@ -37,6 +38,7 @@ namespace Plu
         virtual String APIShaderLangName() = 0;
 
         virtual void LoadShader(TUsePointer<Shader> shader) = 0;
+        virtual void HandleNewWindow(TUsePointer<IWindow> window) = 0;
 
         virtual void Init() = 0;
         virtual void OnUpdate(float deltaTime) = 0;

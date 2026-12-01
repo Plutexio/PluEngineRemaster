@@ -96,6 +96,8 @@ namespace Plu
             if (window->GetWindowProperties().InitImGui) {
                 if (mImGuiOps) mImGuiOps.CreateForWindow(window);
             }
+            TUsePointer<IWindow> newWindow = window;
+            DispatchEvent("NewWindow", &newWindow);
             PLU_CORE_INFO("Window {} created", window->GetWindowID());
         }
         mPendingWindows.Clear();

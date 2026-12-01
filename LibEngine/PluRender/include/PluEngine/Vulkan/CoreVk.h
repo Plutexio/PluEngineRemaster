@@ -20,9 +20,10 @@ namespace Plu
     struct PluVkContext
     {
         VkInstance Instance;
-        VkSurfaceKHR Surface;
-        VkSwapchainKHR Swapchain;
-        VkExtent2D SwapchainExtent;
+        //Per window ID
+        HashMap<UInt32, VkSurfaceKHR> Surfaces;
+        HashMap<UInt32, VkSwapchainKHR> Swapchains;
+        HashMap<UInt32, VkExtent2D> SwapchainExtents;
         VkPipelineLayout PipelineLayout;
         VkPipeline GraphicsPipeline;
         VkPhysicalDevice PhysicalDevice;

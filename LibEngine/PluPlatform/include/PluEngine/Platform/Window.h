@@ -47,6 +47,8 @@ namespace Plu
         // Top-left corner in desktop coordinates; {-1,-1} centers the window on its display.
         IVec2 Position;
 
+        Vec3 BackgroundColor = Vec3(0.0f);
+
         WindowProperties() : Title("New Window"), Width(1000), Height(720), InitImGui(false),
                              Borderless(false), Resizable(true), Position(-1, -1) {}
         WindowProperties(const String &title) : WindowProperties()
