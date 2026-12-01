@@ -179,6 +179,7 @@ namespace Plu
                 }
             }
         }
+        mApplicationInfo.AppGraphicsApiController->HandleNewWindow(mApplicationInfo.AppWindow);
 
         while (mApplicationInfo.AppWindow && mApplicationInfo.AppWindow->IsRunning()) {
             bool waitedForEvents = false;

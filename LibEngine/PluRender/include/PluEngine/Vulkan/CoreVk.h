@@ -15,15 +15,25 @@ import vulkan_hpp
 
 namespace Plu
 {
+    class Framebuffer;
+    class TextureView;
     static constexpr UInt32 FramesInFlight = 2;
+
+    struct PluVkWindowContext
+    {
+        VkSurfaceKHR Surface;
+        VkSwapchainKHR Swapchain;
+        VkExtent2D Extent;
+        DynamicArray<TUsePointer<TextureView>> Views;
+        DynamicArray<TUsePointer<Framebuffer>> Framebuffers;
+        StaticArray<VkSemaphore, FramesInFlight> ImageAvailableSemaphores;
+        DynamicArray<VkSemaphore> RenderFinishedSemaphores;
+    };
 
     struct PluVkContext
     {
         VkInstance Instance;
-        //Per window ID
-        HashMap<UInt32, VkSurfaceKHR> Surfaces;
-        HashMap<UInt32, VkSwapchainKHR> Swapchains;
-        HashMap<UInt32, VkExtent2D> SwapchainExtents;
+        HashMap<UInt32, PluVkWindowContext> WindowContexts; //Per window ID
         VkPipelineLayout PipelineLayout;
         VkPipeline GraphicsPipeline;
         VkPhysicalDevice PhysicalDevice;

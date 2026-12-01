@@ -38,12 +38,8 @@ namespace Plu
         REFLECTION_BODY_VULKANGRAPHICSCONTROLLER()
     private:
         PluVkContext mPluVkContext = {};
-        HashMap<UInt32, DynamicArray<TUsePointer<TextureView>>> mSwapchainImageViews;
-        HashMap<UInt32, DynamicArray<TUsePointer<Framebuffer>>> mSwapchainFramebuffers;
 
         StaticArray<VkCommandBuffer, FramesInFlight> mCommandBuffers = {};
-        StaticArray<VkSemaphore, FramesInFlight> mImageAvailableSemaphores = {};
-        StaticArray<VkSemaphore, FramesInFlight> mRenderFinishedSemaphores = {};
         StaticArray<VkFence, FramesInFlight> mInFlightFences = {};
 
         ConcurrentHashSet<UInt32> mHandledWindows;
@@ -73,6 +69,7 @@ namespace Plu
         void CreateSwapchain(TUsePointer<IWindow> window);
         void CreateSwapchainImageViews(TUsePointer<IWindow> window);
         void CreateSwapchainFramebuffers(TUsePointer<IWindow> window);
+        void CreateSemaphores(TUsePointer<IWindow> window);
 
         void CreateRenderPass();
         void CreatePipelineLayout();
@@ -84,11 +81,11 @@ namespace Plu
 
         void CreateCommandPool();
         void AllocateCommandBuffers();
-        void CreateFencesAndSemaphores();
+        void CreateFences();
 
         //Internals
         void LoadShaderInternal(const TUsePointer<Shader>& shader, bool lockMutex);
-        std::pair<UInt32, UInt32> RenderWindow(UInt32 window);
+        void RenderWindow(UInt32 window, UInt32 imageIdx);
 
         //Cleanup
         void DestroyPipeline();
