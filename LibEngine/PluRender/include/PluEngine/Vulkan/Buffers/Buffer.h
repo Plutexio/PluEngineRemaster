@@ -22,9 +22,9 @@ namespace Plu
 
         UInt64 mElementCount = 0;
     protected:
-        PluVkContext mContext{};
+        PluVkContext* mContext = nullptr;
     public:
-        Buffer(VkBufferUsageFlags usage, VmaAllocationCreateFlags allocationFlags, UInt64 elementCount, PluVkContext context)
+        Buffer(VkBufferUsageFlags usage, VmaAllocationCreateFlags allocationFlags, UInt64 elementCount, PluVkContext* context)
         {
             mContext = context;
             mElementCount = elementCount;
@@ -40,7 +40,7 @@ namespace Plu
             bufferAllocCreateInfo.usage = VMA_MEMORY_USAGE_AUTO;
 
             VkResult result = vmaCreateBuffer(
-                mContext.Allocator,
+                mContext->Allocator,
                 &bufferCreateInfo,
                 &bufferAllocCreateInfo,
                 &mBuffer,
@@ -58,7 +58,7 @@ namespace Plu
         virtual ~Buffer()
         {
             if (!mBuffer) return;
-            vmaDestroyBuffer(mContext.Allocator, mBuffer, mBufferAllocation);
+            vmaDestroyBuffer(mContext->Allocator, mBuffer, mBufferAllocation);
         }
 
         [[nodiscard]] UInt64 GetElementCount() const
@@ -74,18 +74,18 @@ namespace Plu
         [[nodiscard]] void* MapBuffer() const
         {
             void* mappedData = nullptr;
-            vmaMapMemory(mContext.Allocator, mBufferAllocation, &mappedData);
+            vmaMapMemory(mContext->Allocator, mBufferAllocation, &mappedData);
             return mappedData;
         }
 
         void UnmapBuffer() const
         {
-            vmaUnmapMemory(mContext.Allocator, mBufferAllocation);
+            vmaUnmapMemory(mContext->Allocator, mBufferAllocation);
         }
 
         void FlushBuffer() const
         {
-            vmaFlushAllocation(mContext.Allocator, mBufferAllocation, 0, VK_WHOLE_SIZE);
+            vmaFlushAllocation(mContext->Allocator, mBufferAllocation, 0, VK_WHOLE_SIZE);
         }
 
         VkBuffer* GetVulkanBuffer()
@@ -96,7 +96,7 @@ namespace Plu
         void UploadData(DynamicArray<T>* data)
         {
             PLU_CORE_ASSERT(data->Size() <= mElementCount, "Buffer is too small for the supplied data!")
-            vmaCopyMemoryToAllocation(mContext.Allocator, data->Data(), mBufferAllocation, 0, data->Size() * sizeof(T));
+            vmaCopyMemoryToAllocation(mContext->Allocator, data->Data(), mBufferAllocation, 0, data->Size() * sizeof(T));
         }
 
 
@@ -109,7 +109,7 @@ namespace Plu
         void CopyBuffer(Buffer* destination);
     };
 
-    void CopyBufferImpl(VkBuffer src, VkBuffer dst, VkDeviceSize size, PluVkContext context);
+    void CopyBufferImpl(VkBuffer src, VkBuffer dst, VkDeviceSize size, PluVkContext* context);
 
     template<typename T>
     void Buffer<T>::CopyBuffer(Buffer* destination)

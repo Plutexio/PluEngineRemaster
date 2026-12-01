@@ -39,7 +39,7 @@ Plu::StaticArray<VkVertexInputAttributeDescription, 3> Plu::GetAttributeDescript
     return attributeDescriptions;
 }
 
-Plu::VertexBuffer::VertexBuffer(DynamicArray<Vertex> *verticies, PluVkContext context)
+Plu::VertexBuffer::VertexBuffer(DynamicArray<Vertex> *verticies, PluVkContext* context)
 : Buffer<Vertex>(VK_BUFFER_USAGE_VERTEX_BUFFER_BIT | VK_BUFFER_USAGE_TRANSFER_DST_BIT,
     0,
     verticies->Size(), context)

@@ -15,8 +15,8 @@ namespace Plu
     {
         REFLECTION_BODY_VULKANSHADER()
     private:
-        VkShaderModule mVkShaderModule;
-        PluVkContext* mPluVkContext;
+        VkShaderModule mVkShaderModule = nullptr;
+        PluVkContext* mPluVkContext = nullptr;
     public:
         VulkanShader() = default;
         ~VulkanShader() override;

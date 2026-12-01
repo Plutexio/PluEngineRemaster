@@ -5,7 +5,7 @@
 #include "PluEngine/Vulkan/Buffers/Buffer.h"
 #include "PluEngine/Vulkan/Utils/SingleTimCommands.h"
 
-void Plu::CopyBufferImpl(VkBuffer src, VkBuffer dst, VkDeviceSize size, PluVkContext context)
+void Plu::CopyBufferImpl(VkBuffer src, VkBuffer dst, VkDeviceSize size, PluVkContext* context)
 {
     VkCommandBuffer commandBuffer =  BeginSingleTimeCommands(context);
 

@@ -9,8 +9,8 @@
 
 namespace Plu
 {
-    VkCommandBuffer BeginSingleTimeCommands(PluVkContext context);
-    void EndSingleTimeCommands(PluVkContext context, VkCommandBuffer commandBuffer);
+    VkCommandBuffer BeginSingleTimeCommands(PluVkContext* context);
+    void EndSingleTimeCommands(PluVkContext* context, VkCommandBuffer commandBuffer);
 }
 
 #endif //VULKANTEST_SINGLETIMCOMMANDS_H

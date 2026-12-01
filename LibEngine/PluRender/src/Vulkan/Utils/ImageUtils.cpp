@@ -5,7 +5,7 @@
 #include "PluEngine/Vulkan/Utils/ImageUtils.h"
 #include "PluEngine/Vulkan/Utils/SingleTimCommands.h"
 
-void Plu::TransitionImageLayout(VkImage image, VkFormat format, VkImageLayout oldLayout, VkImageLayout newLayout, PluVkContext context) {
+void Plu::TransitionImageLayout(VkImage image, VkFormat format, VkImageLayout oldLayout, VkImageLayout newLayout, PluVkContext* context) {
     VkCommandBuffer commandBuffer = BeginSingleTimeCommands(context);
 
     VkImageMemoryBarrier barrier{};
@@ -53,7 +53,7 @@ void Plu::TransitionImageLayout(VkImage image, VkFormat format, VkImageLayout ol
     EndSingleTimeCommands(context, commandBuffer);
 }
 
-void Plu::CopyBufferToImage(Buffer<UInt8> *buffer, TextureImage *image, PluVkContext context) {
+void Plu::CopyBufferToImage(Buffer<UInt8> *buffer, TextureImage *image, PluVkContext* context) {
     VkCommandBuffer commandBuffer = BeginSingleTimeCommands(context);
 
     VkBufferImageCopy region{};

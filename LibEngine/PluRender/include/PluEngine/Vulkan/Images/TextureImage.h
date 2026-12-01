@@ -20,11 +20,11 @@ namespace Plu
         VkImage mImage = nullptr;
         VmaAllocation mImageAllocation = nullptr;
         TUsePointer<ImageInfo> mImageInfo;
-        PluVkContext mContext;
+        PluVkContext* mContext = nullptr;
 
         VkFormat mImageFormat;
     public:
-        TextureImage(TUsePointer<ImageInfo> imageInfo, VkFormat imageFormat, VkImageTiling tiling, VkImageUsageFlags usage, PluVkContext context);
+        TextureImage(TUsePointer<ImageInfo> imageInfo, VkFormat imageFormat, VkImageTiling tiling, VkImageUsageFlags usage, PluVkContext* context);
         ~TextureImage();
 
         TUsePointer<ImageInfo> GetInfo();

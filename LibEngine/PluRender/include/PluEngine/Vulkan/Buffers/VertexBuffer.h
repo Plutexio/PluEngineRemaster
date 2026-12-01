@@ -18,7 +18,7 @@ namespace Plu
     class VertexBuffer final : public Buffer<Vertex>
     {
     public:
-        VertexBuffer(DynamicArray<Vertex>* verticies, PluVkContext context);
+        VertexBuffer(DynamicArray<Vertex>* verticies, PluVkContext* context);
         ~VertexBuffer() override;
     };
 }

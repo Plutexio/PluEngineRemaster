@@ -18,9 +18,9 @@ namespace Plu
         REFLECTION_BODY_TEXTURESAMPLER()
     private:
         VkSampler mSampler;
-        PluVkContext mContext;
+        PluVkContext* mContext = nullptr;
     public:
-        TextureSampler(PluVkContext context);
+        TextureSampler(PluVkContext* context);
         ~TextureSampler();
 
         VkSampler* GetVulkanSampler();

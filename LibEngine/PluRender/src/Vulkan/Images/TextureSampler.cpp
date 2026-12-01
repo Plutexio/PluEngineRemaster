@@ -6,7 +6,7 @@
 
 #include "PluBase/Log.h"
 
-Plu::TextureSampler::TextureSampler(PluVkContext context) {
+Plu::TextureSampler::TextureSampler(PluVkContext* context) {
     mContext = context;
     VkSamplerCreateInfo samplerCreateInfo{};
     samplerCreateInfo.sType = VK_STRUCTURE_TYPE_SAMPLER_CREATE_INFO;
@@ -18,7 +18,7 @@ Plu::TextureSampler::TextureSampler(PluVkContext context) {
     samplerCreateInfo.addressModeW = VK_SAMPLER_ADDRESS_MODE_REPEAT;
 
     samplerCreateInfo.anisotropyEnable = VK_TRUE;
-    samplerCreateInfo.maxAnisotropy = mContext.PhysicalDeviceProperties.limits.maxSamplerAnisotropy;
+    samplerCreateInfo.maxAnisotropy = mContext->PhysicalDeviceProperties.limits.maxSamplerAnisotropy;
 
     samplerCreateInfo.borderColor = VK_BORDER_COLOR_INT_OPAQUE_BLACK;
     samplerCreateInfo.unnormalizedCoordinates = VK_FALSE;
@@ -30,7 +30,7 @@ Plu::TextureSampler::TextureSampler(PluVkContext context) {
     samplerCreateInfo.minLod = 0.0f;
     samplerCreateInfo.maxLod = 0.0f;
 
-    VkResult res = vkCreateSampler(mContext.LogicalDevice, &samplerCreateInfo, nullptr, &mSampler);
+    VkResult res = vkCreateSampler(mContext->LogicalDevice, &samplerCreateInfo, nullptr, &mSampler);
     if (res != VK_SUCCESS) {
         PLU_CORE_ERROR("Error creating TextureSampler!");
         mSampler = nullptr;
@@ -39,7 +39,7 @@ Plu::TextureSampler::TextureSampler(PluVkContext context) {
 }
 Plu::TextureSampler::~TextureSampler() {
     if (!mSampler) return;
-    vkDestroySampler(mContext.LogicalDevice, mSampler, nullptr);
+    vkDestroySampler(mContext->LogicalDevice, mSampler, nullptr);
 }
 
 VkSampler* Plu::TextureSampler::GetVulkanSampler()

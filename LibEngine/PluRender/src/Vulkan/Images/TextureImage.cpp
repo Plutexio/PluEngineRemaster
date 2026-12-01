@@ -7,7 +7,7 @@
 #include "PluEngine/Vulkan/Buffers/Buffer.h"
 #include "PluEngine/Vulkan/Utils/ImageUtils.h"
 
-Plu::TextureImage::TextureImage(TUsePointer<ImageInfo> imageInfo, VkFormat imageFormat, VkImageTiling tiling, VkImageUsageFlags usage, PluVkContext context) : mContext(context) {
+Plu::TextureImage::TextureImage(TUsePointer<ImageInfo> imageInfo, VkFormat imageFormat, VkImageTiling tiling, VkImageUsageFlags usage, PluVkContext* context) : mContext(context) {
     if (!imageInfo) return;
     mImageInfo = imageInfo;
     mImageFormat = imageFormat;
@@ -41,7 +41,7 @@ Plu::TextureImage::TextureImage(TUsePointer<ImageInfo> imageInfo, VkFormat image
     VmaAllocationCreateInfo allocationCreateInfo{};
     allocationCreateInfo.usage = VMA_MEMORY_USAGE_AUTO_PREFER_DEVICE;
 
-    VkResult res = vmaCreateImage(context.Allocator, &imageCreateInfo, &allocationCreateInfo, &mImage, &mImageAllocation, nullptr);
+    VkResult res = vmaCreateImage(context->Allocator, &imageCreateInfo, &allocationCreateInfo, &mImage, &mImageAllocation, nullptr);
     if (res != VK_SUCCESS) {
         PLU_CORE_ERROR("Error creating Image!");
         mImage = nullptr;
@@ -56,7 +56,7 @@ Plu::TextureImage::TextureImage(TUsePointer<ImageInfo> imageInfo, VkFormat image
 
 Plu::TextureImage::~TextureImage() {
     if (!mImage) return;
-    vmaDestroyImage(mContext.Allocator, mImage, mImageAllocation);
+    vmaDestroyImage(mContext->Allocator, mImage, mImageAllocation);
 }
 
 Plu::TUsePointer<Plu::ImageInfo> Plu::TextureImage::GetInfo() {

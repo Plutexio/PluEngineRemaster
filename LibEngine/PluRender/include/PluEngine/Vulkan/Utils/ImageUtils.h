@@ -11,8 +11,8 @@
 
 namespace Plu
 {
-    void TransitionImageLayout(VkImage image, VkFormat format, VkImageLayout oldLayout, VkImageLayout newLayout, PluVkContext context);
-    void CopyBufferToImage(Buffer<UInt8>* buffer, TextureImage* image, PluVkContext context);
+    void TransitionImageLayout(VkImage image, VkFormat format, VkImageLayout oldLayout, VkImageLayout newLayout, PluVkContext* context);
+    void CopyBufferToImage(Buffer<UInt8>* buffer, TextureImage* image, PluVkContext* context);
 }
 
 #endif //VULKANTEST_IMAGEUTILS_H
