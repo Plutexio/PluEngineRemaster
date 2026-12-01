@@ -592,6 +592,26 @@ void Plu::VulkanGraphicsController::DestroyPipeline()
     }
 }
 
+void Plu::VulkanGraphicsController::CleanupAfterWindow(TUsePointer<IWindow> window)
+{
+    mHandledWindows.Remove(window->GetWindowID());
+    PluVkWindowContext* windowCtx = &mPluVkContext.WindowContexts[window->GetWindowID()];
+    for (auto framebuffer : windowCtx->Framebuffers) {
+        mAppInfo->AppObjectManager->DestroyObject(framebuffer->GetObjectHandle());
+    }
+    for (auto view : windowCtx->Views) {
+        mAppInfo->AppObjectManager->DestroyObject(view->GetObjectHandle());
+    }
+    for (auto semaphore : windowCtx->ImageAvailableSemaphores) {
+        vkDestroySemaphore(mPluVkContext.LogicalDevice, semaphore, nullptr);
+    }
+    for (auto semaphore : windowCtx->RenderFinishedSemaphores) {
+        vkDestroySemaphore(mPluVkContext.LogicalDevice, semaphore, nullptr);
+    }
+    vkDestroySwapchainKHR(mPluVkContext.LogicalDevice, windowCtx->Swapchain, nullptr);
+    vkDestroySurfaceKHR(mPluVkContext.Instance, windowCtx->Surface, nullptr);
+}
+
 bool Plu::VulkanGraphicsController::IsReadyToRender()
 {
     return mIsReadyToRender.load();
@@ -634,6 +654,10 @@ void Plu::VulkanGraphicsController::Init()
     mAppInfo->AppWindowsManager->SubscribeToEvent("NewWindow", [this](void* data) {
         TUsePointer<IWindow>* window = static_cast<TUsePointer<IWindow> *>(data);
         HandleNewWindow(*window);
+    });
+    mAppInfo->AppWindowsManager->SubscribeToEvent("TeardownWindow", [this](void* data) {
+        TUsePointer<IWindow> window = *static_cast<TUsePointer<IWindow> *>(data);
+        CleanupAfterWindow(window);
     });
     mAppInfo->AppThreadPool->Run([this]() {
         PLU_CORE_INFO("Initializing Vulkan Graphics API...");

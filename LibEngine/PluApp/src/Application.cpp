@@ -130,18 +130,6 @@ namespace Plu
         mApplicationInfo.AppInputManager->GetInputBackend()->Init();
         //mApplicationInfo.AppPlatform->SpawnConsoleWindow();
 
-        WindowProperties props{};
-        props.Title = "Test 1";
-        props.Borderless = false;
-        props.BackgroundColor = Vec3(1.0f,0.0f,0.0f);
-        mApplicationInfo.AppWindowsManager->RequestNewWindow(props);
-        props.Title = "Test 2";
-        props.BackgroundColor = Vec3(0.0f,1.0f,0.0f);
-        mApplicationInfo.AppWindowsManager->RequestNewWindow(props);
-        props.Title = "Test 3";
-        props.BackgroundColor = Vec3(0.0f,0.0f,1.0f);
-        mApplicationInfo.AppWindowsManager->RequestNewWindow(props);
-
         JoltPhysics::Init(&mApplicationInfo);
 
         mApplicationInfo.AppScenesManager->Initialize(&mApplicationInfo);

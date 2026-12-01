@@ -89,6 +89,7 @@ namespace Plu
 
         //Cleanup
         void DestroyPipeline();
+        void CleanupAfterWindow(TUsePointer<IWindow> window);
     public:
         VulkanGraphicsController() = default;
         ~VulkanGraphicsController() override = default;

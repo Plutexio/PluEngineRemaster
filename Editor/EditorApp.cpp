@@ -72,13 +72,6 @@ bool Plu::PluEditor::OnInit()
 {
     NFD_Init();
     InitEditorReflection();
-    // Bridges TypeRegistry's generic "draw a reflected struct/class" hook (used by nested
-    // PLU_STRUCT/PLU_CLASS fields, e.g. inside DynamicArray<T> elements) to its real
-    // implementation. ReflectionBase.h can't call TypeSerializer<TypeInfo*>::EditorControl
-    // directly (TypeTraits.h pulls in ImGui/pybind11/collision channels and already includes
-    // ReflectionBase.h back), so it's wired once here instead — without this, any reflected
-    // struct/class field renders as "Unsupported type X!".
-    // (The serialize/deserialize counterparts are shared with the runtime: Application::EngineInit.)
     Plu::TypeRegistry::GetInstance()->editorControlForTypeInfo = &Plu::TypeSerializer<Plu::TypeInfo*>::EditorControl;
     mEditorAppContext = new EditorAppContext;
     Plu::WindowProperties props;
@@ -157,6 +150,9 @@ void Plu::PluEditor::OnPostInit()
         mPathsToImport.PushBack(*path);
     });
 
+    mEditorAppContext->EditorWindowsManager->CreateEditorWindow(EEditorWindowKind::Dockspace, "Test 1");
+    mEditorAppContext->EditorWindowsManager->CreateEditorWindow(EEditorWindowKind::Dockspace, "Test 2");
+    mEditorAppContext->EditorWindowsManager->CreateEditorWindow(EEditorWindowKind::Dockspace, "Test 3");
 
     return;
     ImGui::SetCurrentContext(mApplicationInfo.AppWindow->GetImGuiContext());

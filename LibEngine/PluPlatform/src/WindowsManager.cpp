@@ -129,6 +129,11 @@ namespace Plu
             if (mWindows[i]->GetWindowID() != windowID) continue;
 
             TOwningPointer<IWindow> window = mWindows[i];
+
+            //Last moment to handle closing of the window
+            TUsePointer<IWindow> oldWindow = window;
+            DispatchEvent("TeardownWindow", &oldWindow);
+
             mWindows.RemoveAt(i);
             window->Shutdown();
             mApplicationInfo->AppObjectManager->DestroyObject(*window->GetEngineObjectHandle());
