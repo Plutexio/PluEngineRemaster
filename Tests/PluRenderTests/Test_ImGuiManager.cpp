@@ -276,6 +276,47 @@ PLU_TEST(ImGuiManager_ShutdownOutlivesDestroyedWindow)
     PLU_CHECK_EQ(f.CountOf("Shutdown 1"), 1u);
 }
 
+PLU_TEST(ImGuiManager_DpiChangeRescalesStyle)
+{
+    ImGuiManagerFixture f;
+    f.Manager->CreateContextForWindow(f.MainWindow);
+    f.DrawFrame(f.MainWindow);
+    const ImGuiStyle atScaleOne = f.MainWindow->GetImGuiContext()->Style;
+
+    f.Platform->DpiScale = 2.0f;
+    f.DrawFrame(f.MainWindow);
+    const ImGuiStyle& atScaleTwo = f.MainWindow->GetImGuiContext()->Style;
+    PLU_CHECK_EQ(atScaleTwo.FontScaleDpi, 2.0f);
+    PLU_CHECK_EQ(atScaleTwo.ItemSpacing.x, atScaleOne.ItemSpacing.x * 2.0f);
+
+    f.Platform->DpiScale = 1.0f;
+    f.DrawFrame(f.MainWindow);
+    PLU_CHECK_EQ(f.MainWindow->GetImGuiContext()->Style.ItemSpacing.x, atScaleOne.ItemSpacing.x);
+    PLU_CHECK_EQ(f.MainWindow->GetImGuiContext()->Style.IndentSpacing, atScaleOne.IndentSpacing);
+}
+
+PLU_TEST(ImGuiManager_DpiChangeKeepsUserFontSize)
+{
+    ImGuiManagerFixture f;
+    f.Manager->CreateContextForWindow(f.MainWindow);
+    f.MainWindow->GetImGuiContext()->Style.FontSizeBase = 27.0f;
+    f.MainWindow->GetImGuiContext()->Style.FontScaleMain = 1.25f;
+    f.DrawFrame(f.MainWindow);
+    f.Platform->DpiScale = 1.5f;
+    f.DrawFrame(f.MainWindow);
+    PLU_CHECK_EQ(f.MainWindow->GetImGuiContext()->Style.FontSizeBase, 27.0f);
+    PLU_CHECK_EQ(f.MainWindow->GetImGuiContext()->Style.FontScaleMain, 1.25f);
+}
+
+PLU_TEST(ImGuiManager_SameDpiLeavesStyleAlone)
+{
+    ImGuiManagerFixture f;
+    f.Manager->CreateContextForWindow(f.MainWindow);
+    f.MainWindow->GetImGuiContext()->Style.WindowRounding = 42.0f;
+    f.DrawFrame(f.MainWindow);
+    PLU_CHECK_EQ(f.MainWindow->GetImGuiContext()->Style.WindowRounding, 42.0f);
+}
+
 PLU_TEST(ImGuiManager_DestroyUnknownWindowIsIgnored)
 {
     ImGuiManagerFixture f;

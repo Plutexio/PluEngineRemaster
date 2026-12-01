@@ -27,7 +27,9 @@ namespace PluTest
 
         void Shutdown() override { mCalls->push_back("PlatformShutdown"); }
 
-        float GetDpiScale(const Plu::TUsePointer<Plu::IWindow>&) override { return 1.0f; }
+        float GetDpiScale(const Plu::TUsePointer<Plu::IWindow>&) override { return DpiScale; }
+
+        float DpiScale = 1.0f;
 
     private:
         std::vector<std::string>* mCalls;

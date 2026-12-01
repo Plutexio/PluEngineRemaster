@@ -672,6 +672,7 @@ void Plu::VulkanGraphicsController::HandleNewWindow(TUsePointer<IWindow> window)
 
 void Plu::VulkanGraphicsController::HandleWindowResize(TUsePointer<IWindow> window)
 {
+    if (window->GetWidth() == 0 || window->GetHeight() == 0) return;
     CleanupSwapchain(window);
 
     CreateSwapchain(window);

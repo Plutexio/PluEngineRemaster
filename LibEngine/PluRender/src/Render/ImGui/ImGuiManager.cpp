@@ -134,8 +134,9 @@ namespace Plu
             return;
         }
 
-        ApplyImGuiEngineStyle(ImGui::GetStyle(), mPlatformBackend->GetDpiScale(window));
-        mWindowContexts.PushBack({windowID, window, context});
+        const float dpiScale = mPlatformBackend->GetDpiScale(window);
+        ApplyImGuiEngineStyle(ImGui::GetStyle(), dpiScale);
+        mWindowContexts.PushBack({windowID, window, context, dpiScale});
         TUsePointer<IWindow> contextWindow = window;
         contextWindow->SetImGuiContext(context);
         PLU_CORE_INFO("ImGui context created for window {}", windowID);
@@ -165,6 +166,24 @@ namespace Plu
         if (destroyed.Window) destroyed.Window->SetImGuiContext(nullptr);
     }
 
+    void ImGuiManager::RescaleStyleAfterDpiChange(const TUsePointer<IWindow>& window)
+    {
+        const float dpiScale = mPlatformBackend->GetDpiScale(window);
+        for (WindowContext& windowContext : mWindowContexts) {
+            if (windowContext.WindowID != window->GetWindowID()) continue;
+            if (windowContext.AppliedDpiScale == dpiScale) return;
+            windowContext.AppliedDpiScale = dpiScale;
+
+            ImGuiStyle& currentStyle = ImGui::GetStyle();
+            ImGuiStyle rescaledStyle;
+            rescaledStyle.FontSizeBase = currentStyle.FontSizeBase;
+            rescaledStyle.FontScaleMain = currentStyle.FontScaleMain;
+            ApplyImGuiEngineStyle(rescaledStyle, dpiScale);
+            currentStyle = rescaledStyle;
+            return;
+        }
+    }
+
     bool ImGuiManager::BeginFrame(const TUsePointer<IWindow>& window)
     {
         if (!window || !window->GetImGuiContext()) return false;
@@ -172,6 +191,7 @@ namespace Plu
 
         PLU_PROFILE_SCOPE("ImGuiManager::BeginFrame");
         ImGui::SetCurrentContext(window->GetImGuiContext());
+        RescaleStyleAfterDpiChange(window);
         mRendererBackend->DiscardDrawData(window->GetWindowID());
         mRendererBackend->NewFrame();
         mPlatformBackend->NewFrame();

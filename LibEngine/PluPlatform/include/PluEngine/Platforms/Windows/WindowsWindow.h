@@ -29,12 +29,15 @@ namespace Plu
     {
         REFLECTION_BODY_WINDOWSWINDOW()
     private:
-        HWND mHandle;
-        HICON mhIcon;
+        HWND mHandle = nullptr;
 
         bool mHasFocus = false;
         bool  mVSyncEnabled = true;
-        bool mIsRunning;
+        bool mIsRunning = false;
+
+        bool mInSizeMoveLoop = false;
+        bool mResizedDuringSizeMoveLoop = false;
+        bool mWasMinimized = false;
 
         IDropTarget* mDropTarget = nullptr;
 
@@ -46,6 +49,20 @@ namespace Plu
 
         friend LRESULT CALLBACK WindowProc(HWND hwnd, UINT uMsg, WPARAM wParam, LPARAM lParam);
         friend class WinDropTarget;
+        friend void RegisterCreatedWindow(HWND hwnd, LPARAM createParams);
+
+        DWORD GetInitialStyle() const;
+        void ApplyInitialGeometry(const WindowProperties& requested);
+        void EnableFileDrop();
+        void DisableFileDrop();
+
+        void HandleCreated(HWND handle);
+        void HandleClientSize(int width, int height);
+        void HandleMinimized();
+        void HandleSizeMoveLoopStarted();
+        void HandleSizeMoveLoopEnded();
+        void HandleDpiChanged(const RECT& suggestedWindowRect);
+        LRESULT HitTest(WPARAM wParam, LPARAM lParam) const;
     protected:
         void Close() override;
     public:

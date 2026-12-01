@@ -65,7 +65,7 @@ namespace Plu
         REFLECTION_BODY_IWINDOW()
     protected:
         WindowProperties mProperties;
-        ApplicationInfo* mApplicationInfo;
+        ApplicationInfo* mApplicationInfo = nullptr;
         ImGuiContext* mImGuiContext = nullptr;
 
         // Engine-side window id: a monotonic counter handed out by PlutexCreateWindow, unrelated to

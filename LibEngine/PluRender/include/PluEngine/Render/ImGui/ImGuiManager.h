@@ -23,6 +23,7 @@ namespace Plu
             UInt32 WindowID = 0;
             TUsePointer<IWindow> Window;
             ImGuiContext* Context = nullptr;
+            float AppliedDpiScale = 1.0f;
         };
 
         TOwningPointer<IImGuiPlatformBackend> mPlatformBackend;
@@ -32,6 +33,7 @@ namespace Plu
         ImGuiContext* FindContext(UInt32 windowID) const;
         bool HasContext(UInt32 windowID) const;
         ImFontAtlas* GetSharedFontAtlas() const;
+        void RescaleStyleAfterDpiChange(const TUsePointer<IWindow>& window);
         bool InitBackendsForCurrentContext(const TUsePointer<IWindow>& window);
         void DestroyContextAt(size_t index);
     public:

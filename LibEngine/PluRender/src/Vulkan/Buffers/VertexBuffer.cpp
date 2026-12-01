@@ -15,28 +15,15 @@ VkVertexInputBindingDescription Plu::GetBindingDescriptionForVertex()
     return bindingDescription;
 }
 
-Plu::StaticArray<VkVertexInputAttributeDescription, 3> Plu::GetAttributeDescriptionsForVertex()
+Plu::StaticArray<VkVertexInputAttributeDescription, 5> Plu::GetAttributeDescriptionsForVertex()
 {
-    Plu::StaticArray<VkVertexInputAttributeDescription, 3> attributeDescriptions{};
-
-    attributeDescriptions[0].binding = 0;
-    attributeDescriptions[0].location = 0;
-    attributeDescriptions[0].format = VK_FORMAT_R32G32B32_SFLOAT;
-    attributeDescriptions[0].offset = offsetof(Vertex, Position);
-
-    attributeDescriptions[1].binding = 0;
-    attributeDescriptions[1].location = 1;
-    attributeDescriptions[1].format = VK_FORMAT_R32G32B32_SFLOAT;
-    attributeDescriptions[1].offset = offsetof(Vertex, Color);
-
-    attributeDescriptions[2].binding = 0;
-    attributeDescriptions[2].location = 2;
-    attributeDescriptions[2].format = VK_FORMAT_R32G32_SFLOAT;
-    attributeDescriptions[2].offset = offsetof(Vertex, UV);
-
-
-
-    return attributeDescriptions;
+    return {{
+        {0, 0, VK_FORMAT_R32G32B32_SFLOAT,         offsetof(Vertex, Position)},
+        {1, 0, VK_FORMAT_A2B10G10R10_SNORM_PACK32, offsetof(Vertex, Normal)},
+        {2, 0, VK_FORMAT_R16G16_UNORM,             offsetof(Vertex, UV)},
+        {3, 0, VK_FORMAT_R8G8B8A8_UNORM,           offsetof(Vertex, Color)},
+        {4, 0, VK_FORMAT_A2B10G10R10_SNORM_PACK32, offsetof(Vertex, Tangent)},
+    }};
 }
 
 Plu::VertexBuffer::VertexBuffer(DynamicArray<Vertex> *verticies, PluVkContext* context)

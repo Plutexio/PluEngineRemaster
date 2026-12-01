@@ -38,14 +38,14 @@ namespace Plu
         // queue, so DragEnter/DragOver/Drop arrive late or never - this is what caused the drop
         // overlay to flicker and file drops to silently do nothing. Every engine window gets its
         // messages through WindowProc from DispatchMessage.
-        while (PeekMessage(&msg, nullptr, 0, 0, PM_REMOVE)) {
+        while (PeekMessageW(&msg, nullptr, 0, 0, PM_REMOVE)) {
             // Any OS message may change what is on screen. A bare pointer move usually does not, so
             // it only asks for probe frames (the UI decides whether anything changed). WM_NULL is
             // the wake message: whoever posted it has already stated what it needs.
             if (msg.message == WM_MOUSEMOVE || msg.message == WM_NCMOUSEMOVE) RequestProbe();
             else if (msg.message != WM_NULL) RequestRedraw();
             TranslateMessage(&msg);
-            DispatchMessage(&msg);
+            DispatchMessageW(&msg);
         }
     }
 

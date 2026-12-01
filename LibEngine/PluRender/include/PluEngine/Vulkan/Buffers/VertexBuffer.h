@@ -13,7 +13,7 @@ namespace Plu
     struct Vertex;
 
     VkVertexInputBindingDescription GetBindingDescriptionForVertex();
-    StaticArray<VkVertexInputAttributeDescription, 3> GetAttributeDescriptionsForVertex();
+    StaticArray<VkVertexInputAttributeDescription, 5> GetAttributeDescriptionsForVertex();
 
     class VertexBuffer final : public Buffer<Vertex>
     {

@@ -18,6 +18,7 @@
 #include "imgui.h"
 #include "imgui_internal.h"
 #include "PluEngine/Platforms/Windows/WinAPIInputBackend.h"
+#include "PluEngine/Timer.h"
 
 extern IMGUI_IMPL_API LRESULT ImGui_ImplWin32_WndProcHandlerEx(HWND hWnd, UINT msg, WPARAM wParam, LPARAM lParam, ImGuiIO& io);
 
@@ -89,13 +90,12 @@ namespace Plu {
                     UINT fileCount = DragQueryFileW(hDrop, 0xFFFFFFFF, nullptr, 0);
                     for (UINT i = 0; i < fileCount; ++i)
                     {
-                        wchar_t wbuffer[MAX_PATH];
-                        DragQueryFileW(hDrop, i, wbuffer, MAX_PATH);
+                        const UINT pathLength = DragQueryFileW(hDrop, i, nullptr, 0);
+                        DynamicArray<wchar_t> widePath;
+                        widePath.Resize(pathLength + 1);
+                        DragQueryFileW(hDrop, i, widePath.Data(), pathLength + 1);
 
-                        char buffer[MAX_PATH * 4];
-                        WideCharToMultiByte(CP_UTF8, 0, wbuffer, -1, buffer, sizeof(buffer), nullptr, nullptr);
-
-                        Path droppedPath(buffer);
+                        Path droppedPath(StringW(widePath.Data()).ToNarrow());
                         mOwner->DispatchEvent("FileDropped", &droppedPath);
                         PLU_CORE_TRACE("Drop File, {}", droppedPath.CStr());
                     }
@@ -115,13 +115,20 @@ namespace Plu {
         ULONG mRefCount = 1;
     };
 
+    void RegisterCreatedWindow(HWND hwnd, LPARAM createParams)
+    {
+        const auto* createInfo = reinterpret_cast<const CREATESTRUCTW*>(createParams);
+        auto* window = static_cast<WindowsWindow*>(createInfo->lpCreateParams);
+        windows[reinterpret_cast<uintptr_t>(hwnd)] = window;
+        window->HandleCreated(hwnd);
+    }
+
     LRESULT CALLBACK WindowProc(HWND hwnd, UINT uMsg, WPARAM wParam, LPARAM lParam) {
-        WindowsWindow** windowFind = windows.Find((uintptr_t)hwnd);
-        if (!windowFind)
-        {
-            PLU_CORE_ERROR("Invalid window handle");
-            return DefWindowProc(hwnd, uMsg, wParam, lParam);
-        }
+        if (uMsg == WM_NCCREATE) RegisterCreatedWindow(hwnd, lParam);
+
+        WindowsWindow** windowFind = windows.Find(reinterpret_cast<uintptr_t>(hwnd));
+        const bool notCreatedYet = windowFind == nullptr;
+        if (notCreatedYet) return DefWindowProcW(hwnd, uMsg, wParam, lParam);
         WindowsWindow* window = *windowFind;
         // The ImGui context is created after Init(), but WndProc already gets messages during
         // Init (SetWindowPos/ShowWindow) — hence the null check.
@@ -142,60 +149,30 @@ namespace Plu {
             window->DispatchEvent("WindowCloseRequested", nullptr);
             return 0;
         case WM_SIZE:
-            window->mProperties.Width = LOWORD(lParam);
-            window->mProperties.Height = HIWORD(lParam);
+            if (wParam == SIZE_MINIMIZED) window->HandleMinimized();
+            else window->HandleClientSize(LOWORD(lParam), HIWORD(lParam));
             break;
+        case WM_ENTERSIZEMOVE:
+            window->HandleSizeMoveLoopStarted();
+            break;
+        case WM_EXITSIZEMOVE:
+            window->HandleSizeMoveLoopEnded();
+            break;
+        case WM_DPICHANGED:
+            window->HandleDpiChanged(*reinterpret_cast<const RECT*>(lParam));
+            return 0;
         case WM_NCHITTEST:
-            {
-                if (window->ImGuiItemHovered)
-                {
-                    return HTCLIENT;
-                }
-                // W fullscreenie okno kryje monitor - strefy resize i przeciągania za titlebar
-                // pozwoliłyby je z niego ściągnąć.
-                if (window->mFullscreenType != FullscreenType::Windowed)
-                {
-                    return HTCLIENT;
-                }
-                POINT cursor = { GET_X_LPARAM(lParam), GET_Y_LPARAM(lParam) };
-                ScreenToClient(hwnd, &cursor);
-
-                RECT rc;
-                GetClientRect(hwnd, &rc);
-
-                const int borderSize = 8; // strefa resize przy krawędziach
-
-                // Resize zones
-                if (cursor.y < borderSize) {
-                    if (cursor.x < borderSize)       return HTTOPLEFT;
-                    if (cursor.x > rc.right - borderSize) return HTTOPRIGHT;
-                    return HTTOP;
-                }
-                if (cursor.y > rc.bottom - borderSize) {
-                    if (cursor.x < borderSize)       return HTBOTTOMLEFT;
-                    if (cursor.x > rc.right - borderSize) return HTBOTTOMRIGHT;
-                    return HTBOTTOM;
-                }
-                if (cursor.x < borderSize)  return HTLEFT;
-                if (cursor.x > rc.right - borderSize) return HTRIGHT;
-
-                // Titlebar zone (np. 32px wysokości)
-                const int titlebarHeight = 32;
-                if (cursor.y < titlebarHeight)
-                    return HTCAPTION; // Windows obsłuży przeciąganie i double-click maximize
-
-                return HTCLIENT;
-            }
+            return window->HitTest(wParam, lParam);
         case WM_CREATE:
             SetWindowPos(hwnd, nullptr, 0, 0, 0, 0,
                 SWP_NOMOVE | SWP_NOSIZE | SWP_NOZORDER | SWP_FRAMECHANGED);
             return 0;
 
         case WM_NCPAINT:
-            return window->mProperties.Borderless ? 0 : DefWindowProc(hwnd, uMsg, wParam, lParam);
+            return window->mProperties.Borderless ? 0 : DefWindowProcW(hwnd, uMsg, wParam, lParam);
 
         case WM_NCCALCSIZE:
-            if (wParam == TRUE)
+            if (wParam == TRUE && window->mProperties.Borderless)
             {
                 if (IsMaximized(hwnd))
                 {
@@ -203,7 +180,7 @@ namespace Plu {
                     GetMonitorInfo(MonitorFromWindow(hwnd, MONITOR_DEFAULTTONEAREST), &mi);
                     reinterpret_cast<NCCALCSIZE_PARAMS*>(lParam)->rgrc[0] = mi.rcWork;
                 }
-                return window->mProperties.Borderless ? 0 : DefWindowProc(hwnd, uMsg, wParam, lParam);
+                return 0;
             }
             break;
 
@@ -213,7 +190,10 @@ namespace Plu {
             return 0;
 
         case WM_NCACTIVATE:
-            return DefWindowProc(hwnd, uMsg, wParam, -1);
+            {
+                constexpr LPARAM skipFrameRepaint = -1;
+                return DefWindowProcW(hwnd, uMsg, wParam, window->mProperties.Borderless ? skipFrameRepaint : lParam);
+            }
 
         case WM_GETMINMAXINFO:
             {
@@ -237,17 +217,92 @@ namespace Plu {
             window->mHasFocus = false;
             break;
         }
-        return DefWindowProc(hwnd, uMsg, wParam, lParam);
+        return DefWindowProcW(hwnd, uMsg, wParam, lParam);
     }
 
-    Plu::WindowsWindow::WindowsWindow()
+    WindowsWindow::WindowsWindow() = default;
+
+    WindowsWindow::~WindowsWindow()
     {
-        mIsRunning = false;
-        mHandle = nullptr;
-        mhIcon = nullptr;
+        Shutdown();
     }
 
-    WindowsWindow::~WindowsWindow() {
+    void WindowsWindow::HandleCreated(HWND handle)
+    {
+        mHandle = handle;
+    }
+
+    void WindowsWindow::HandleClientSize(int width, int height)
+    {
+        const bool sizeChanged = mProperties.Width != width || mProperties.Height != height;
+        const bool restoredFromMinimized = mWasMinimized;
+        mWasMinimized = false;
+        if (!sizeChanged && !restoredFromMinimized) return;
+
+        mProperties.Width = width;
+        mProperties.Height = height;
+        if (mInSizeMoveLoop) mResizedDuringSizeMoveLoop = true;
+        else DispatchEvent("WindowResized", nullptr);
+    }
+
+    void WindowsWindow::HandleMinimized()
+    {
+        mWasMinimized = true;
+    }
+
+    void WindowsWindow::HandleSizeMoveLoopStarted()
+    {
+        mInSizeMoveLoop = true;
+        mResizedDuringSizeMoveLoop = false;
+    }
+
+    void WindowsWindow::HandleSizeMoveLoopEnded()
+    {
+        mInSizeMoveLoop = false;
+        if (!mResizedDuringSizeMoveLoop) return;
+        mResizedDuringSizeMoveLoop = false;
+        DispatchEvent("WindowResized", nullptr);
+    }
+
+    void WindowsWindow::HandleDpiChanged(const RECT& suggestedWindowRect)
+    {
+        SetWindowPos(mHandle, nullptr, suggestedWindowRect.left, suggestedWindowRect.top,
+                     suggestedWindowRect.right - suggestedWindowRect.left,
+                     suggestedWindowRect.bottom - suggestedWindowRect.top,
+                     SWP_NOZORDER | SWP_NOACTIVATE);
+    }
+
+    LRESULT WindowsWindow::HitTest(WPARAM wParam, LPARAM lParam) const
+    {
+        if (!mProperties.Borderless)
+        {
+            const LRESULT nativeFrameHit = DefWindowProcW(mHandle, WM_NCHITTEST, wParam, lParam);
+            if (nativeFrameHit != HTCLIENT) return nativeFrameHit;
+        }
+        if (ImGuiItemHovered) return HTCLIENT;
+        if (mFullscreenType != FullscreenType::Windowed) return HTCLIENT;
+
+        POINT cursor = { GET_X_LPARAM(lParam), GET_Y_LPARAM(lParam) };
+        ScreenToClient(mHandle, &cursor);
+        RECT client = {};
+        GetClientRect(mHandle, &client);
+
+        if (mProperties.Resizable)
+        {
+            constexpr int resizeBorder = 8;
+            const bool onLeft = cursor.x < resizeBorder;
+            const bool onRight = cursor.x > client.right - resizeBorder;
+            const bool onTop = cursor.y < resizeBorder;
+            const bool onBottom = cursor.y > client.bottom - resizeBorder;
+
+            if (onTop) return onLeft ? HTTOPLEFT : onRight ? HTTOPRIGHT : HTTOP;
+            if (onBottom) return onLeft ? HTBOTTOMLEFT : onRight ? HTBOTTOMRIGHT : HTBOTTOM;
+            if (onLeft) return HTLEFT;
+            if (onRight) return HTRIGHT;
+        }
+
+        constexpr int titlebarHeight = 32;
+        return cursor.y < titlebarHeight ? HTCAPTION : HTCLIENT;
     }
 
     void WindowsWindow::Close()
@@ -422,7 +477,7 @@ namespace Plu {
 
     void WindowsWindow::SetWindowTitle(String title)
     {
-        SetWindowTextA(mHandle, title.CStr());
+        SetWindowTextW(mHandle, title.ToWide().CStr());
     }
 
     void WindowsWindow::SetCursorVisibility(bool visible)
@@ -447,12 +502,15 @@ namespace Plu {
     {
         POINT p;
         GetCursorPos(&p);
+        ScreenToClient(mHandle, &p);
         return IVec2(p.x, p.y);
     }
 
     void WindowsWindow::SetCursorPosition(IVec2 pos)
     {
-        SetCursorPos(pos.x, pos.y);
+        POINT onScreen = { pos.x, pos.y };
+        ClientToScreen(mHandle, &onScreen);
+        SetCursorPos(onScreen.x, onScreen.y);
         // Keep the input backend's baseline in sync with this warp, otherwise its frame-to-frame
         // absolute-position delta counts the warp as real mouse movement next frame - the
         // drag-look "snap back". SDL avoids this via relative-motion state; WinAPI diffs positions.
@@ -469,14 +527,14 @@ namespace Plu {
 
     int WindowsWindow::GetWidth()
     {
-        RECT rect;
+        RECT rect = {};
         GetClientRect(static_cast<HWND>(mHandle), &rect);
         return rect.right - rect.left;
     }
 
     int WindowsWindow::GetHeight()
     {
-        RECT rect;
+        RECT rect = {};
         GetClientRect(static_cast<HWND>(mHandle), &rect);
         return rect.bottom - rect.top;
     }
@@ -505,65 +563,120 @@ namespace Plu {
     }
 
 
-    void WindowsWindow::Init() {
+    static constexpr const wchar_t* kWindowClassName = L"EngineWindowClass";
+    static constexpr DWORD kExtendedStyle = WS_EX_APPWINDOW;
 
-        // ICON resource of the executable (Packaging/pluengine.rc), not of this DLL — hence the
-        // module handle of the process. Missing resource = null icon = Windows' default one.
+    static HICON LoadAppIcon(int widthMetric, int heightMetric)
+    {
         constexpr int kAppIconResourceId = 1;
-        const HINSTANCE exeInstance = GetModuleHandle(nullptr);
+        const HINSTANCE exeInstance = GetModuleHandleW(nullptr);
+        return static_cast<HICON>(LoadImageW(exeInstance, MAKEINTRESOURCEW(kAppIconResourceId), IMAGE_ICON,
+                                             GetSystemMetrics(widthMetric), GetSystemMetrics(heightMetric), LR_SHARED));
+    }
 
-        WNDCLASSEX wc = {};
-        wc.cbSize = sizeof(wc);
-        wc.lpfnWndProc = WindowProc;
-        wc.hInstance = exeInstance;
-        wc.lpszClassName = "EngineWindowClass";
-        // Both sizes are loaded explicitly; with only hIcon set, Windows shrinks the 32 px frame for
-        // the title bar instead of using the 16 px one from the .ico.
-        wc.hIcon = static_cast<HICON>(LoadImage(exeInstance, MAKEINTRESOURCE(kAppIconResourceId), IMAGE_ICON,
-                                                GetSystemMetrics(SM_CXICON), GetSystemMetrics(SM_CYICON), LR_SHARED));
-        wc.hIconSm = static_cast<HICON>(LoadImage(exeInstance, MAKEINTRESOURCE(kAppIconResourceId), IMAGE_ICON,
-                                                  GetSystemMetrics(SM_CXSMICON), GetSystemMetrics(SM_CYSMICON), LR_SHARED));
-        mhIcon = wc.hIcon;
+    static bool EnsureWindowClassRegistered()
+    {
+        const HINSTANCE exeInstance = GetModuleHandleW(nullptr);
+        WNDCLASSEXW windowClass = {};
+        windowClass.cbSize = sizeof(windowClass);
+        if (GetClassInfoExW(exeInstance, kWindowClassName, &windowClass)) return true;
 
-        if (!GetClassInfoEx(exeInstance, wc.lpszClassName, &wc))
+        windowClass = {};
+        windowClass.cbSize = sizeof(windowClass);
+        windowClass.lpfnWndProc = WindowProc;
+        windowClass.hInstance = exeInstance;
+        windowClass.lpszClassName = kWindowClassName;
+        windowClass.hIcon = LoadAppIcon(SM_CXICON, SM_CYICON);
+        windowClass.hIconSm = LoadAppIcon(SM_CXSMICON, SM_CYSMICON);
+        return RegisterClassExW(&windowClass) != 0;
+    }
+
+    DWORD WindowsWindow::GetInitialStyle() const
+    {
+        constexpr DWORD resizeStyles = WS_THICKFRAME | WS_MAXIMIZEBOX;
+        return mProperties.Resizable ? WS_OVERLAPPEDWINDOW : WS_OVERLAPPEDWINDOW & ~resizeStyles;
+    }
+
+    static bool IsOnAnyMonitor(IVec2 position, int width, int height)
+    {
+        const RECT windowRect = { position.x, position.y, position.x + width, position.y + height };
+        return MonitorFromRect(&windowRect, MONITOR_DEFAULTTONULL) != nullptr;
+    }
+
+    static IVec2 CenteredOnMonitor(HWND window, int width, int height)
+    {
+        MONITORINFO monitor = { sizeof(monitor) };
+        GetMonitorInfoW(MonitorFromWindow(window, MONITOR_DEFAULTTOPRIMARY), &monitor);
+        const RECT& work = monitor.rcWork;
+        return { work.left + (work.right - work.left - width) / 2, work.top + (work.bottom - work.top - height) / 2 };
+    }
+
+    void WindowsWindow::ApplyInitialGeometry(const WindowProperties& requested)
+    {
+        const bool centerRequested = requested.Position == IVec2(-1, -1);
+        const bool usePosition = !centerRequested && IsOnAnyMonitor(requested.Position, requested.Width, requested.Height);
+        if (usePosition) SetWindowPosition(requested.Position);
+
+        RECT outer = { 0, 0, requested.Width, requested.Height };
+        if (!requested.Borderless)
         {
-            PLU_CORE_INFO("Registering Window Class!");
-            if (!RegisterClassEx(&wc))
-            {
-                PLU_CORE_ASSERT(false, "RegisterClass failed")
-                return;
-            }
-        } else
+            AdjustWindowRectExForDpi(&outer, GetInitialStyle(), FALSE, kExtendedStyle, GetDpiForWindow(mHandle));
+        }
+        const int outerWidth = outer.right - outer.left;
+        const int outerHeight = outer.bottom - outer.top;
+        const IVec2 position = usePosition ? requested.Position : CenteredOnMonitor(mHandle, outerWidth, outerHeight);
+        SetWindowPos(mHandle, nullptr, position.x, position.y, outerWidth, outerHeight,
+                     SWP_NOZORDER | SWP_NOACTIVATE | SWP_FRAMECHANGED);
+    }
+
+    void WindowsWindow::Init()
+    {
+        PLU_PROFILE_SCOPE("WindowsWindow::Init");
+        if (!EnsureWindowClassRegistered())
         {
-            PLU_CORE_INFO("Window class already registered!");
+            PLU_CORE_ERROR("RegisterClassEx failed: {}", GetLastError());
+            return;
         }
 
-        DWORD dwStyle = WS_OVERLAPPEDWINDOW;
-
-        mHandle = CreateWindowEx(
-            WS_EX_APPWINDOW,
-            wc.lpszClassName,
-            mProperties.Title.CStr(),
-            dwStyle,
+        const WindowProperties requested = mProperties;
+        mHandle = CreateWindowExW(
+            kExtendedStyle,
+            kWindowClassName,
+            requested.Title.ToWide().CStr(),
+            GetInitialStyle(),
             CW_USEDEFAULT, CW_USEDEFAULT,
-            mProperties.Width, mProperties.Height,
-            nullptr, nullptr, GetModuleHandle(nullptr), nullptr
+            requested.Width, requested.Height,
+            nullptr, nullptr, GetModuleHandleW(nullptr), this
         );
+        if (!mHandle)
+        {
+            PLU_CORE_ERROR("CreateWindowEx failed: {}", GetLastError());
+            return;
+        }
 
-        PLU_CORE_ASSERT(mHandle, "Invalid Handle")
-
+        ApplyInitialGeometry(requested);
+        EnableFileDrop();
         mIsRunning = true;
-        ShowWindow(mHandle, SW_SHOW);
-        uintptr_t id = (uintptr_t)mHandle;
-        PLU_CORE_INFO("New Window ID: {}", id);
-        windows[id] = this;
-        PLU_CORE_WARN("Windows Window Initialized");
-        SetWindowPos(mHandle, nullptr, 0, 0, 0, 0, SWP_NOMOVE | SWP_NOSIZE | SWP_NOZORDER | SWP_FRAMECHANGED);
-        mHasFocus = GetForegroundWindow() == mHandle;
+        PLU_CORE_INFO("New Window created with engine ID {}", mWindowID);
 
+        ShowWindow(mHandle, SW_SHOW);
+        mHasFocus = GetForegroundWindow() == mHandle;
+    }
+
+    void WindowsWindow::EnableFileDrop()
+    {
         OleInitialize(nullptr);
         mDropTarget = new WinDropTarget(this);
         RegisterDragDrop(mHandle, mDropTarget);
+    }
+
+    void WindowsWindow::DisableFileDrop()
+    {
+        if (!mDropTarget) return;
+        RevokeDragDrop(mHandle);
+        static_cast<WinDropTarget*>(mDropTarget)->Release();
+        mDropTarget = nullptr;
+        OleUninitialize();
     }
 
     void WindowsWindow::OnUpdate(float deltaTime)
@@ -571,16 +684,13 @@ namespace Plu {
         // Messages are pumped for every window at once by WindowsPlatform::PollEvents.
     }
 
-    void WindowsWindow::Shutdown() {
-        if (mDropTarget)
-        {
-            RevokeDragDrop(mHandle);
-            static_cast<WinDropTarget*>(mDropTarget)->Release();
-            mDropTarget = nullptr;
-        }
-        OleUninitialize();
-
+    void WindowsWindow::Shutdown()
+    {
+        if (!mHandle) return;
+        DisableFileDrop();
         DestroyWindow(mHandle);
+        windows.Remove(reinterpret_cast<uintptr_t>(mHandle));
+        mHandle = nullptr;
     }
 } // namespace Engine
 
