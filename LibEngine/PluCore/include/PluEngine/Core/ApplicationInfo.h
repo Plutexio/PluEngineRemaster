@@ -29,6 +29,7 @@ namespace Plu
         TUsePointer<class ThreadPool> AppThreadPool;
         TUsePointer<class GraphicsApiController> AppGraphicsApiController;
         TUsePointer<class ShaderManager> AppShaderManager;
+        TUsePointer<class ImGuiManager> AppImGuiManager;
         TUsePointer<class PlatformInputBackend> AppInputBackend;
 
         TUsePointer<class GameClient> Client;

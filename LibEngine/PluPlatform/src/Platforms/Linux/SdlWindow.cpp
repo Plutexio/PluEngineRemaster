@@ -108,7 +108,7 @@ namespace Plu
 
     void SDLWindow::Init()
     {
-        SDL_WindowFlags flags = SDL_WINDOW_VULKAN | SDL_WINDOW_HIDDEN;
+        SDL_WindowFlags flags = SDL_WINDOW_VULKAN | SDL_WINDOW_HIDDEN | SDL_WINDOW_HIGH_PIXEL_DENSITY;
         if (mProperties.Resizable) {
             flags |= SDL_WINDOW_RESIZABLE;
         }
@@ -180,6 +180,11 @@ namespace Plu
             {
                 mProperties.Width  = e->window.data1;
                 mProperties.Height = e->window.data2;
+                break;
+            }
+            case SDL_EVENT_WINDOW_PIXEL_SIZE_CHANGED:
+            {
+                DispatchEvent("WindowResized", nullptr);
                 break;
             }
             default:

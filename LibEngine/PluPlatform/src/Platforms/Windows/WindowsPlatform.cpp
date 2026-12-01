@@ -12,6 +12,7 @@
 #include "PluBase/Log.h"
 #include "PluEngine/FrameDemand.h"
 #include "PluEngine/Platform/Window.h"
+#include "PluEngine/Platforms/Windows/Win32ImGuiPlatformBackend.h"
 #include "PluEngine/Timer.h"
 #include "spdlog/sinks/wincolor_sink.h"
 
@@ -145,6 +146,11 @@ namespace Plu
             return false;
         }
         return true;
+    }
+
+    TOwningPointer<IImGuiPlatformBackend> WindowsPlatform::CreateImGuiPlatformBackend()
+    {
+        return CreateOwning<Win32ImGuiPlatformBackend>();
     }
 
     void WindowsPlatform::SpawnConsoleWindow()

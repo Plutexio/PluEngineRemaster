@@ -107,7 +107,7 @@ The Python venv used by the build system lives at `Python/venv-linux` (Linux) or
 
 ## Multithreading
 
-The OpenGL renderer and its render thread are removed; the Vulkan renderer that replaces them does not exist yet, so right now everything runs on the main thread (input, logic, scene, physics, ImGui frame building) and nothing is drawn. `MULTITHREADING.md` still describes the old two-thread architecture (frame flow, the `TripleBuffer`/`RenderSnapshot` handoff, pitfalls) — historical, but worth reading before designing the new render thread.
+The OpenGL renderer and its render thread are removed. The Vulkan renderer that replaces them is being built and so far draws only the editor UI; everything, including recording and presenting, runs on the main thread. `MULTITHREADING.md` still describes the old two-thread architecture (frame flow, the `TripleBuffer`/`RenderSnapshot` handoff, pitfalls) — historical, but worth reading before designing the new render thread.
 
 **Critical**: `MULTITHREADING.md` is maintained manually. Whenever you change the threading architecture (handoff structures, thread ownership of a subsystem, new cross-thread queue/pattern), update it in the same change.
 
@@ -185,7 +185,7 @@ Jolt, wrapped in `PluPhysics`. Every `SceneWorld` gets its own `PhysicsWorld`, c
 
 ### Renderer
 
-Being rewritten on Vulkan. `PluRender` links Vulkan (system SDK/loader), VMA and Slang (vcpkg); images are decoded by the texture asset `ImageInfo` (`PluAssetTypes`, Magick++), which `TextureImage` uploads; the OpenGL renderer, its render thread (`RenderingManager`, `RenderSnapshotBuilder`, the `TripleBuffer` handoffs), the GLSL shader assets and both shader managers are deleted. What is left in `PluRender` is API-agnostic (`RenderUtils.h`, `RenderingInterfaces.h`). `MaterialInfo` is an empty asset until the new material model exists; `StaticMesh`/`SkeletalMesh::IsLoaded` means GPU-resident and stays false. Windows have no graphics context of their own any more (SDL windows are created without `SDL_WINDOW_OPENGL`, and not yet with `SDL_WINDOW_VULKAN`). ImGui contexts are not created by anything right now (the old `ImGuiRenderState` did it), and `PluImGuiTLS` — the thread-local current context the imgui overlay port needs — is defined in `PluPlatform/src/ImGuiContextTLS.cpp`.
+Being rewritten on Vulkan. `PluRender` links Vulkan (system SDK/loader), VMA and Slang (vcpkg); images are decoded by the texture asset `ImageInfo` (`PluAssetTypes`, Magick++), which `TextureImage` uploads; the OpenGL renderer, its render thread (`RenderingManager`, `RenderSnapshotBuilder`, the `TripleBuffer` handoffs), the GLSL shader assets and both shader managers are deleted. What is left in `PluRender` is API-agnostic (`RenderUtils.h`, `RenderingInterfaces.h`). `MaterialInfo` is an empty asset until the new material model exists; `StaticMesh`/`SkeletalMesh::IsLoaded` means GPU-resident and stays false. Windows have no graphics context of their own any more (SDL windows are created with `SDL_WINDOW_VULKAN`). `ImGuiManager` (`PluRender`) owns one ImGui context per window with `WindowProperties::InitImGui` and drives the official backends through `IImGuiPlatformBackend` (created by `IPlatform`) and `IImGuiRendererBackend` (created by `GraphicsApiController`); nothing else includes `imgui_impl_*` except `SdlWindow.cpp` and `WindowsWindow.cpp`. `PluImGuiTLS` — the thread-local current context the imgui overlay port needs — is defined in `PluPlatform/src/ImGuiContextTLS.cpp`.
 
 ### PluSTL containers
 

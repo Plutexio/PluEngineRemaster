@@ -21,6 +21,7 @@
 #include "PluSTL/Pointers/ThreadObjectCreation.h"
 #include "PluEngine/Vulkan/VulkanShader.h"
 #include "PluEngine/Vulkan/Images/Framebuffer.h"
+#include "PluEngine/Vulkan/ImGui/VulkanImGuiRendererBackend.h"
 
 
 void Plu::VulkanGraphicsController::CreateInstance()
@@ -391,6 +392,9 @@ void Plu::VulkanGraphicsController::CreatePipeline(bool lockMutex)
         });
     });
 
+    const bool hasShadersToLink = !shaderStages.IsEmpty();
+    if (!hasShadersToLink) return;
+
     DynamicArray<VkDynamicState> dynamicStates = {
         VK_DYNAMIC_STATE_VIEWPORT,
         VK_DYNAMIC_STATE_SCISSOR
@@ -605,6 +609,21 @@ void Plu::VulkanGraphicsController::CleanupAfterWindow(TUsePointer<IWindow> wind
     if (!mHandledWindows.Contains(window->GetWindowID())) return;
     vkDeviceWaitIdle(mPluVkContext.LogicalDevice);
     mHandledWindows.Remove(window->GetWindowID());
+    CleanupSwapchain(window);
+    PluVkWindowContext* windowCtx = &mPluVkContext.WindowContexts[window->GetWindowID()];
+    for (auto semaphore : windowCtx->ImageAvailableSemaphores) {
+        vkDestroySemaphore(mPluVkContext.LogicalDevice, semaphore, nullptr);
+    }
+    for (auto semaphore : windowCtx->RenderFinishedSemaphores) {
+        vkDestroySemaphore(mPluVkContext.LogicalDevice, semaphore, nullptr);
+    }
+    vkDestroySurfaceKHR(mPluVkContext.Instance, windowCtx->Surface, nullptr);
+    mPluVkContext.WindowContexts.Remove(window->GetWindowID());
+}
+
+void Plu::VulkanGraphicsController::CleanupSwapchain(TUsePointer<IWindow> window)
+{
+    vkDeviceWaitIdle(mPluVkContext.LogicalDevice);
     PluVkWindowContext* windowCtx = &mPluVkContext.WindowContexts[window->GetWindowID()];
     for (auto framebuffer : windowCtx->Framebuffers) {
         mAppInfo->AppObjectManager->DestroyObject(framebuffer->GetObjectHandle());
@@ -612,15 +631,7 @@ void Plu::VulkanGraphicsController::CleanupAfterWindow(TUsePointer<IWindow> wind
     for (auto view : windowCtx->Views) {
         mAppInfo->AppObjectManager->DestroyObject(view->GetObjectHandle());
     }
-    for (auto semaphore : windowCtx->ImageAvailableSemaphores) {
-        vkDestroySemaphore(mPluVkContext.LogicalDevice, semaphore, nullptr);
-    }
-    for (auto semaphore : windowCtx->RenderFinishedSemaphores) {
-        vkDestroySemaphore(mPluVkContext.LogicalDevice, semaphore, nullptr);
-    }
     vkDestroySwapchainKHR(mPluVkContext.LogicalDevice, windowCtx->Swapchain, nullptr);
-    vkDestroySurfaceKHR(mPluVkContext.Instance, windowCtx->Surface, nullptr);
-    mPluVkContext.WindowContexts.Remove(window->GetWindowID());
 }
 
 bool Plu::VulkanGraphicsController::IsReadyToRender()
@@ -653,6 +664,26 @@ void Plu::VulkanGraphicsController::HandleNewWindow(TUsePointer<IWindow> window)
     CreateSemaphores(window);
     mHandledWindows.Insert(window->GetWindowID());
     PLU_CORE_INFO("New window handled by Vulkan API");
+
+    window->SubscribeToEvent("WindowResized", [window, this](void* data) {
+        HandleWindowResize(window);
+    });
+}
+
+void Plu::VulkanGraphicsController::HandleWindowResize(TUsePointer<IWindow> window)
+{
+    CleanupSwapchain(window);
+
+    CreateSwapchain(window);
+    CreateSwapchainImageViews(window);
+    CreateSwapchainFramebuffers(window);
+}
+
+Plu::TOwningPointer<Plu::IImGuiRendererBackend> Plu::VulkanGraphicsController::CreateImGuiRendererBackend()
+{
+    TOwningPointer<VulkanImGuiRendererBackend> backend = CreateOwning<VulkanImGuiRendererBackend>(&mPluVkContext, mRenderPass);
+    mImGuiRendererBackend = backend;
+    return backend;
 }
 
 void Plu::VulkanGraphicsController::RequestPipelineRebuild()
@@ -713,7 +744,9 @@ void Plu::VulkanGraphicsController::RenderWindow(UInt32 window, UInt32 imageIdx)
     renderPassBeginInfo.pClearValues = &clearColor;
 
     vkCmdBeginRenderPass(mCommandBuffers[mCurrentFrame], &renderPassBeginInfo, VK_SUBPASS_CONTENTS_INLINE);
-    vkCmdBindPipeline(mCommandBuffers[mCurrentFrame], VK_PIPELINE_BIND_POINT_GRAPHICS, mPluVkContext.GraphicsPipeline);
+    if (mPluVkContext.GraphicsPipeline) {
+        vkCmdBindPipeline(mCommandBuffers[mCurrentFrame], VK_PIPELINE_BIND_POINT_GRAPHICS, mPluVkContext.GraphicsPipeline);
+    }
 
     VkViewport viewport{};
     viewport.x = 0.0f;
@@ -728,6 +761,10 @@ void Plu::VulkanGraphicsController::RenderWindow(UInt32 window, UInt32 imageIdx)
     scissor.offset = {.x = 0,.y = 0};
     scissor.extent = mPluVkContext.WindowContexts[window].Extent;
     vkCmdSetScissor(mCommandBuffers[mCurrentFrame], 0, 1, &scissor);
+
+    if (mImGuiRendererBackend) {
+        mImGuiRendererBackend->RecordWindow(window, mCommandBuffers[mCurrentFrame]);
+    }
 
     vkCmdEndRenderPass(mCommandBuffers[mCurrentFrame]);
 }
@@ -764,6 +801,8 @@ void Plu::VulkanGraphicsController::OnUpdate(float deltaTime)
         );
         if (res == VK_SUCCESS || res == VK_SUBOPTIMAL_KHR) {
             acquiredImages.PushBack({data, imageIndex});
+        } else if (res == VK_ERROR_OUT_OF_DATE_KHR) {
+            HandleWindowResize(mAppInfo->AppWindowsManager->GetWindow(data));
         }
     });
     if (acquiredImages.IsEmpty()) return;

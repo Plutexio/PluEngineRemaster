@@ -1,0 +1,130 @@
+#include "PluEngine/Vulkan/ImGui/VulkanImGuiRendererBackend.h"
+
+#include <stdexcept>
+
+#include "imgui.h"
+#include "imgui_impl_vulkan.h"
+
+#include "PluBase/Log.h"
+#include "PluEngine/Platform/Window.h"
+#include "PluEngine/Timer.h"
+
+namespace
+{
+    constexpr UInt32 kMaxSampledImages = 512;
+    constexpr UInt32 kSamplersPerImGuiContext = 2;
+    constexpr UInt32 kMinSwapchainImagesRequiredByImGui = 2;
+
+    void LogImGuiVulkanError(VkResult result)
+    {
+        if (result == VK_SUCCESS) return;
+        PLU_CORE_ERROR("ImGui Vulkan backend error: VkResult {}", static_cast<int>(result));
+    }
+}
+
+Plu::VulkanImGuiRendererBackend::VulkanImGuiRendererBackend(PluVkContext* context, VkRenderPass renderPass)
+    : mContext(context), mRenderPass(renderPass)
+{
+    CreateSharedDescriptorPool();
+}
+
+Plu::VulkanImGuiRendererBackend::~VulkanImGuiRendererBackend()
+{
+    vkDeviceWaitIdle(mContext->LogicalDevice);
+    vkDestroyDescriptorPool(mContext->LogicalDevice, mSharedDescriptorPool, nullptr);
+}
+
+void Plu::VulkanImGuiRendererBackend::CreateSharedDescriptorPool()
+{
+    PLU_PROFILE_SCOPE("VulkanImGuiRendererBackend::CreateSharedDescriptorPool");
+    constexpr UInt32 maxSamplers = kMaxImGuiContextsPerSession * kSamplersPerImGuiContext;
+    const VkDescriptorPoolSize poolSizes[] = {
+        {VK_DESCRIPTOR_TYPE_SAMPLED_IMAGE, kMaxSampledImages},
+        {VK_DESCRIPTOR_TYPE_SAMPLER, maxSamplers}
+    };
+
+    VkDescriptorPoolCreateInfo poolCreateInfo{};
+    poolCreateInfo.sType = VK_STRUCTURE_TYPE_DESCRIPTOR_POOL_CREATE_INFO;
+    poolCreateInfo.flags = VK_DESCRIPTOR_POOL_CREATE_FREE_DESCRIPTOR_SET_BIT;
+    poolCreateInfo.maxSets = kMaxSampledImages + maxSamplers;
+    poolCreateInfo.poolSizeCount = static_cast<UInt32>(std::size(poolSizes));
+    poolCreateInfo.pPoolSizes = poolSizes;
+
+    if (vkCreateDescriptorPool(mContext->LogicalDevice, &poolCreateInfo, nullptr, &mSharedDescriptorPool) != VK_SUCCESS) {
+        throw std::runtime_error("ImGui descriptor pool creation");
+    }
+}
+
+bool Plu::VulkanImGuiRendererBackend::InitForWindow(const TUsePointer<IWindow>& window)
+{
+    PLU_PROFILE_SCOPE("VulkanImGuiRendererBackend::InitForWindow");
+    if (mContextsCreatedThisSession >= kMaxImGuiContextsPerSession) {
+        PLU_CORE_ERROR("No ImGui descriptors left for window {}", window->GetWindowID());
+        return false;
+    }
+
+    ImGui_ImplVulkan_InitInfo initInfo{};
+    initInfo.ApiVersion = VK_API_VERSION_1_3;
+    initInfo.Instance = mContext->Instance;
+    initInfo.PhysicalDevice = mContext->PhysicalDevice;
+    initInfo.Device = mContext->LogicalDevice;
+    initInfo.QueueFamily = mContext->GraphicsQueueIdx;
+    initInfo.Queue = mContext->GraphicsQueue;
+    initInfo.DescriptorPool = mSharedDescriptorPool;
+    initInfo.MinImageCount = kMinSwapchainImagesRequiredByImGui;
+    initInfo.ImageCount = FramesInFlight;
+    initInfo.PipelineInfoMain.RenderPass = mRenderPass;
+    initInfo.CheckVkResultFn = LogImGuiVulkanError;
+
+    if (!ImGui_ImplVulkan_Init(&initInfo)) return false;
+    mContextsCreatedThisSession++;
+    return true;
+}
+
+void Plu::VulkanImGuiRendererBackend::NewFrame()
+{
+    ImGui_ImplVulkan_NewFrame();
+}
+
+void Plu::VulkanImGuiRendererBackend::SubmitDrawData(UInt32 windowID, ImGuiContext* context)
+{
+    mContextsWithUndrawnData[windowID] = context;
+}
+
+void Plu::VulkanImGuiRendererBackend::DiscardDrawData(UInt32 windowID)
+{
+    mContextsWithUndrawnData.Remove(windowID);
+}
+
+void Plu::VulkanImGuiRendererBackend::ShutdownForWindow(UInt32 windowID)
+{
+    DiscardDrawData(windowID);
+    vkDeviceWaitIdle(mContext->LogicalDevice);
+    ImGui_ImplVulkan_Shutdown();
+}
+
+bool Plu::VulkanImGuiRendererBackend::WillDestroyTextures(const ImDrawData& drawData)
+{
+    if (!drawData.Textures) return false;
+    for (const ImTextureData* texture : *drawData.Textures) {
+        const bool countdownElapsed = texture->UnusedFrames >= static_cast<int>(FramesInFlight);
+        if (texture->Status == ImTextureStatus_WantDestroy && countdownElapsed) return true;
+    }
+    return false;
+}
+
+void Plu::VulkanImGuiRendererBackend::RecordWindow(UInt32 windowID, VkCommandBuffer commandBuffer)
+{
+    PLU_PROFILE_SCOPE("VulkanImGuiRendererBackend::RecordWindow");
+    ImGuiContext** submittedContext = mContextsWithUndrawnData.Find(windowID);
+    if (!submittedContext) return;
+
+    ImGuiContext* previousContext = ImGui::GetCurrentContext();
+    ImGui::SetCurrentContext(*submittedContext);
+    ImDrawData* drawData = ImGui::GetDrawData();
+    if (WillDestroyTextures(*drawData)) vkDeviceWaitIdle(mContext->LogicalDevice);
+    ImGui_ImplVulkan_RenderDrawData(drawData, commandBuffer);
+    ImGui::SetCurrentContext(previousContext);
+
+    DiscardDrawData(windowID);
+}

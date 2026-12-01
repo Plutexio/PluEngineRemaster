@@ -11,6 +11,7 @@
 
 #include "PluEngine/Platforms/Linux/SDLInputBackend.h"
 #include "PluEngine/Platforms/Linux/SdlWindow.h"
+#include "PluEngine/Platforms/Linux/SDL3ImGuiPlatformBackend.h"
 #include "PluEngine/FrameDemand.h"
 #include "PluEngine/Timer.h"
 
@@ -115,6 +116,11 @@ namespace Plu
 			return false;
 		}
 		return true;
+	}
+
+	TOwningPointer<IImGuiPlatformBackend> SDLPlatform::CreateImGuiPlatformBackend()
+	{
+		return CreateOwning<SDL3ImGuiPlatformBackend>();
 	}
 
 	void SDLPlatform::RegisterWindow(int sdlWindowID, SDLWindow* window)

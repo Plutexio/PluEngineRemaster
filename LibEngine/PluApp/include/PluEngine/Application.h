@@ -20,6 +20,8 @@ namespace Plu
     private:
         bool mGameExitRequested = false;
 
+        void WaitForGraphicsApi();
+        void InitializeImGui();
         void ShutdownEnter();
         void ProcessGameExitRequest();
     protected:

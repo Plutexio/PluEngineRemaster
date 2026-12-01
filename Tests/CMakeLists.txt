@@ -44,3 +44,18 @@ if(TARGET PluCore)
 
     add_test(NAME PluCoreTests COMMAND PluCoreTests)
 endif()
+
+if(TARGET PluRender)
+    add_executable(PluRenderTests
+            ${CMAKE_SOURCE_DIR}/PluSTL/tests/Main.cpp
+            PluRenderTests/Test_ImGuiManager.cpp
+            PluRenderTests/Test_VulkanImGuiRendererBackend.cpp
+    )
+
+    target_include_directories(PluRenderTests PRIVATE
+            ${CMAKE_SOURCE_DIR}/PluSTL/tests
+            PluRenderTests)
+    target_link_libraries(PluRenderTests PRIVATE PluRender)
+
+    add_test(NAME PluRenderTests COMMAND PluRenderTests)
+endif()

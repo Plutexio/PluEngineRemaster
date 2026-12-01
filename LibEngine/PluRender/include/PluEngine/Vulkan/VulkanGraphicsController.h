@@ -14,6 +14,7 @@
 namespace Plu
 {
     class Framebuffer;
+    class VulkanImGuiRendererBackend;
     class VulkanShader;
     class TextureView;
 
@@ -56,6 +57,8 @@ namespace Plu
 
         std::atomic_bool mRebuildPipeline = false;
 
+        TUsePointer<VulkanImGuiRendererBackend> mImGuiRendererBackend;
+
         //When any modifications to Pipelines or Shaders happen
         std::mutex mPipelineShaderMutex;
         std::mutex mSwapchainMutex;
@@ -90,12 +93,13 @@ namespace Plu
         //Cleanup
         void DestroyPipeline(bool lockMutex);
         void CleanupAfterWindow(TUsePointer<IWindow> window);
+        void CleanupSwapchain(TUsePointer<IWindow> window);
     public:
         VulkanGraphicsController() = default;
         ~VulkanGraphicsController() override = default;
 
         //Some constants
-        static constexpr VkFormat SwapchainImageFormat = VK_FORMAT_B8G8R8A8_SRGB;
+        static constexpr VkFormat SwapchainImageFormat = VK_FORMAT_B8G8R8A8_UNORM;
         static constexpr UInt64 MaxTextures = 2048;
 
         bool IsReadyToRender() override;
@@ -103,6 +107,10 @@ namespace Plu
 
         void LoadShader(TUsePointer<Shader> shader) override;
         void HandleNewWindow(TUsePointer<IWindow> window) override;
+
+        void HandleWindowResize(TUsePointer<IWindow> window) override;
+
+        TOwningPointer<IImGuiRendererBackend> CreateImGuiRendererBackend() override;
 
         void RequestPipelineRebuild();
 

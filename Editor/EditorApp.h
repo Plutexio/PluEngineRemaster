@@ -55,6 +55,7 @@ namespace Plu
         bool mLayoutSavedOnQuit = false;
 
     private:
+        void LoadFonts();
         // Builds the whole editor UI. Driven by the editor itself from OnTick(), bracketed by
         // ImGui::NewFrame()/Render().
         void OnImGuiRender();

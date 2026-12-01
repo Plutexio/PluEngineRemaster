@@ -35,6 +35,7 @@
 #include "PluEngine/ThreadPool/ThreadPool.h"
 #include "PluEngine/Core/Reflection/TypeTraits.h"
 #include "PluEngine/Render/GraphicsAPIController.h"
+#include "PluEngine/Render/ImGui/ImGuiManager.h"
 #include "PluEngine/Render/Shaders/ShaderManager.h"
 #include "PluEngine/Vulkan/VulkanGraphicsController.h"
 
@@ -119,8 +120,6 @@ namespace Plu
             return;
         }
 
-        mApplicationInfo.AppWindowsManager->RegisterWindow(
-            mObjectManager->GetObjectAsOwner<IWindow>(*mApplicationInfo.AppWindow->GetEngineObjectHandle()));
         mApplicationInfo.AppWindow->GetObjectEventDispatcher()->Subscribe("WindowCloseRequested", [this](void*) {
             OnRequestedWindowClose(mApplicationInfo.AppWindow);
         });
@@ -131,6 +130,9 @@ namespace Plu
         JoltPhysics::Init(&mApplicationInfo);
 
         mApplicationInfo.AppScenesManager->Initialize(&mApplicationInfo);
+        WaitForGraphicsApi();
+        mApplicationInfo.AppGraphicsApiController->HandleNewWindow(mApplicationInfo.AppWindow);
+        InitializeImGui();
         OnPostInit();
 
         PLU_CORE_TRACE("Engine Initialized Successfully!");
@@ -155,17 +157,6 @@ namespace Plu
                 PLU_CORE_ERROR("Profiler export to {} failed", profilerExportPath.CStr());
             }
         };
-
-        if (!mApplicationInfo.AppGraphicsApiController->IsReadyToRender()) {
-            PLU_CORE_TRACE("Waiting for Graphics API to be ready...");
-            while (true) {
-                std::this_thread::sleep_for(std::chrono::milliseconds(10));
-                if (mApplicationInfo.AppGraphicsApiController->IsReadyToRender()) {
-                    break;
-                }
-            }
-        }
-        mApplicationInfo.AppGraphicsApiController->HandleNewWindow(mApplicationInfo.AppWindow);
 
         while (mApplicationInfo.AppWindow && mApplicationInfo.AppWindow->IsRunning()) {
             bool waitedForEvents = false;
@@ -236,10 +227,29 @@ namespace Plu
         ShutdownEnter();
     }
 
+    void Application::WaitForGraphicsApi()
+    {
+        PLU_PROFILE_SCOPE("Wait For Graphics API");
+        PLU_CORE_TRACE("Waiting for Graphics API to be ready...");
+        while (!mApplicationInfo.AppGraphicsApiController->IsReadyToRender()) {
+            std::this_thread::sleep_for(std::chrono::milliseconds(10));
+        }
+    }
+
+    void Application::InitializeImGui()
+    {
+        PLU_PROFILE_SCOPE("Initialize ImGui");
+        mApplicationInfo.AppImGuiManager->Initialize(
+            mApplicationInfo.AppPlatform->CreateImGuiPlatformBackend(),
+            mApplicationInfo.AppGraphicsApiController->CreateImGuiRendererBackend());
+        mApplicationInfo.AppImGuiManager->AttachToWindowsManager(mApplicationInfo.AppWindowsManager);
+    }
+
     void Application::ShutdownEnter()
     {
         PLU_TIMER_START("EngineEnd");
         OnShutdown();
+        if (mApplicationInfo.AppImGuiManager) mApplicationInfo.AppImGuiManager->Shutdown();
         if (mApplicationInfo.AppGraphicsApiController) mApplicationInfo.AppGraphicsApiController->Shutdown();
         if (mApplicationInfo.AppInputManager) mApplicationInfo.AppInputManager->Shutdown();
         mApplicationInfo.AppWindowsManager->Shutdown();
@@ -380,6 +390,8 @@ namespace Plu
 
         mApplicationInfo.AppShaderManager = mObjectManager->CreateObject(ShaderManager::GetStaticClass());
         mApplicationInfo.AppShaderManager->Init(&mApplicationInfo);
+
+        mApplicationInfo.AppImGuiManager = mObjectManager->CreateObject(ImGuiManager::GetStaticClass());
 
         AnimationGraphVariableFactory::RegisterBuiltInTypes();
         ParticleParameterFactory::RegisterBuiltInTypes();

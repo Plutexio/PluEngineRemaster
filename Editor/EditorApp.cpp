@@ -18,16 +18,11 @@
 #include "PluEngine/Core/Objects/EngineObjectManager.h"
 #include "PluEngine/Platform/Window.h"
 #include "PluEngine/Platform/WindowsManager.h"
+#include "PluEngine/Render/ImGui/ImGuiManager.h"
 #include "Panels/EditorPanelManager.h"
 #include "imgui_stdlib.h"
 #include "Managers/Assets/EditorAssetImporter.h"
 #include "PluEngine/AssetTypes/AnimationGraph/AnimationGraph.h"
-
-#ifdef PLU_PLATFORM_WINDOWS
-#include "imgui_impl_win32.h"
-#elif defined(PLU_PLATFORM_LINUX)
-#include "imgui_impl_sdl3.h"
-#endif
 
 #include "nfd.h"
 #include "ImGuizmo.h"
@@ -76,7 +71,8 @@ bool Plu::PluEditor::OnInit()
     mEditorAppContext = new EditorAppContext;
     Plu::WindowProperties props;
     props.Title = "Plu Editor";
-    props.Borderless = false;
+    props.Borderless = true;
+    props.InitImGui = true;
     mApplicationInfo.AppWindow = mApplicationInfo.AppWindowsManager->RequestNewWindow(props);
     TUsePointer<EditorProjectManager> projectManager = mObjectManager->CreateObject(EditorProjectManager::GetStaticClass());
     mEditorProjectManager = mObjectManager->GetObjectAsOwner<EditorProjectManager>(projectManager->GetObjectHandle());
@@ -150,33 +146,29 @@ void Plu::PluEditor::OnPostInit()
         mPathsToImport.PushBack(*path);
     });
 
-    return;
+    LoadFonts();
+}
+
+void Plu::PluEditor::LoadFonts()
+{
+    PLU_PROFILE_SCOPE("Load Editor Fonts");
     ImGui::SetCurrentContext(mApplicationInfo.AppWindow->GetImGuiContext());
-    //Fonts
     ImGuiIO& io = ImGui::GetIO();
     io.Fonts->Clear();
-    //io.Fonts->AddFontDefault(); // Ładujemy standardową czcionkę
 
-    static constexpr ImWchar icons_ranges[] = { ICON_MIN_FA, ICON_MAX_FA, 0 };
-    ImFontConfig icons_config;
-    icons_config.MergeMode = true; // KLUCZOWE: to łączy ikony z tekstem
-    icons_config.PixelSnapH = true;
+    static constexpr ImWchar iconRanges[] = { ICON_MIN_FA, ICON_MAX_FA, 0 };
+    ImFontConfig mergeIconsIntoTextFont;
+    mergeIconsIntoTextFont.MergeMode = true;
+    mergeIconsIntoTextFont.PixelSnapH = true;
 
-    // Ścieżka do pliku .ttf
-    // String path = "";
-    // path += PLU_FONTS_DIR;
-    // path += "Font Awesome 7 Free-Regular-400.otf";
+    const String fontsDirectory = GetEngineResourcesDir().Append(L"ThirdParty/UI/Fonts/").ToString().ToNarrow();
+    const String textFontPath = fontsDirectory + "OpenSans-Regular.ttf";
+    const String regularIconsPath = fontsDirectory + "Font Awesome 7 Free-Regular-400.otf";
+    const String solidIconsPath = fontsDirectory + "Font Awesome 7 Free-Solid-900.otf";
 
-    std::string pathStd = GetEngineResourcesDir().Append(L"ThirdParty/UI/Fonts/").ToString().ToNarrow().CStr();
-    pathStd += "Font Awesome 7 Free-Regular-400.otf";
-    std::string path2 = GetEngineResourcesDir().Append(L"ThirdParty/UI/Fonts/").ToString().ToNarrow().CStr();
-    path2 += "Font Awesome 7 Free-Solid-900.otf";
-    std::string pathOpenSans = GetEngineResourcesDir().Append(L"ThirdParty/UI/Fonts/").ToString().ToNarrow().CStr();
-    pathOpenSans += "OpenSans-Regular.ttf";
-
-    io.Fonts->AddFontFromFileTTF(pathOpenSans.c_str(), 19.0f);
-    io.Fonts->AddFontFromFileTTF(pathStd.c_str(), 13.0f, &icons_config, icons_ranges);
-    io.Fonts->AddFontFromFileTTF(path2.c_str(), 13.0f, &icons_config, icons_ranges);
+    io.Fonts->AddFontFromFileTTF(textFontPath.CStr(), 19.0f);
+    io.Fonts->AddFontFromFileTTF(regularIconsPath.CStr(), 13.0f, &mergeIconsIntoTextFont, iconRanges);
+    io.Fonts->AddFontFromFileTTF(solidIconsPath.CStr(), 13.0f, &mergeIconsIntoTextFont, iconRanges);
 }
 
 void Plu::PluEditor::OnShutdown()
@@ -665,9 +657,6 @@ void Plu::PluEditor::OnTick(float deltaTime)
             }
         }
     }
-    return;
-    // Build this frame's ImGui UI on the Main thread. Nothing draws the result until the Vulkan
-    // renderer takes it over.
     if (ImGuiContext* ctx = mApplicationInfo.AppWindow->GetImGuiContext()) {
         PLU_PROFILE_SCOPE("ImGui Build");
         ImGui::SetCurrentContext(ctx);
@@ -686,19 +675,11 @@ void Plu::PluEditor::OnTick(float deltaTime)
             TUsePointer<IWindow> window = mApplicationInfo.AppWindowsManager->GetWindow(windowInfo->WindowID);
             // Not created yet (requested this frame, appears at the top of the next one).
             if (!window) continue;
-            ImGuiContext* windowCtx = window->GetImGuiContext();
-            if (!windowCtx) continue;
             // A window on its way out keeps its context for another frame or two but must not get
             // any more frames built for it.
             if (mApplicationInfo.AppWindowsManager->IsWindowClosing(windowInfo->WindowID)) continue;
 
-            ImGui::SetCurrentContext(windowCtx);
-#ifdef PLU_PLATFORM_WINDOWS
-            ImGui_ImplWin32_NewFrame();
-#elif defined(PLU_PLATFORM_LINUX)
-            ImGui_ImplSDL3_NewFrame();
-#endif
-            ImGui::NewFrame();
+            if (!mApplicationInfo.AppImGuiManager->BeginFrame(window)) continue;
             // Musi lecieć raz na klatkę, po NewFrame, zanim którykolwiek panel woła ImGuizmo::Manipulate.
             ImGuizmo::BeginFrame();
 
@@ -711,7 +692,7 @@ void Plu::PluEditor::OnTick(float deltaTime)
             builtWindowCount++;
             if (ImGui::IsAnyMouseDown() || IsAnyImGuiKeyDown()) heldInput = true;
             if (ImGui::GetIO().WantTextInput) wantsTextInput = true;
-            ImGui::Render();
+            mApplicationInfo.AppImGuiManager->EndFrame(window);
         }
         // Back to the main window's context: everything below (and every caller that does not set
         // the context itself) assumes it is current.

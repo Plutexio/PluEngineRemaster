@@ -40,6 +40,8 @@ namespace Plu
 		bool CreateVulkanSurface(const TUsePointer<IWindow>& window, VkInstance instance,
 		                         VkSurfaceKHR* outSurface) override;
 
+		TOwningPointer<IImGuiPlatformBackend> CreateImGuiPlatformBackend() override;
+
 		// Event routing: SDL events carry SDL's window id, so live windows are looked up here by it.
 		// A window registers once its SDL_Window exists and must unregister before destroying it.
 		void RegisterWindow(int sdlWindowID, SDLWindow* window);

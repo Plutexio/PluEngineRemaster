@@ -7,6 +7,7 @@
 
 #include "PluEngine/Core/Objects/EngineObject.h"
 #include "PluEngine/Core/Reflection/ClassPointer.h"
+#include "PluEngine/Render/ImGui/ImGuiRendererBackend.h"
 #include "GraphicsAPIController.generated.h"
 
 namespace Plu
@@ -39,6 +40,10 @@ namespace Plu
 
         virtual void LoadShader(TUsePointer<Shader> shader) = 0;
         virtual void HandleNewWindow(TUsePointer<IWindow> window) = 0;
+
+        virtual void HandleWindowResize(TUsePointer<IWindow> window) = 0;
+
+        virtual TOwningPointer<IImGuiRendererBackend> CreateImGuiRendererBackend() = 0;
 
         virtual void Init() = 0;
         virtual void OnUpdate(float deltaTime) = 0;

@@ -10,6 +10,7 @@
 #include "PluEngine/Gameplay/GameClient.h"
 #include "PluEngine/Core/Objects/EngineObjectManager.h"
 #include "PluEngine/Platform/Window.h"
+#include "PluEngine/Platform/WindowsManager.h"
 #include "PluEngine/Gameplay/InputManager.h"
 #include "PluEngine/Core/DiskManager.h"
 #include "PluEngine/Gameplay/Scenes/ScenesManager.h"
@@ -47,7 +48,7 @@ bool Plu::RuntimeApp::OnInit()
     PhysicsChannelsManager::GetInstance()->LoadFromBinaryFile(physicsChannelsPath);
     StringW exeName = selfPath.GetStem();
     windowProperties.Title = exeName.ToNarrow();
-    mApplicationInfo.AppWindow = IWindow::PlutexCreateWindow(windowProperties, mObjectManager, &mApplicationInfo);
+    mApplicationInfo.AppWindow = mApplicationInfo.AppWindowsManager->RequestNewWindow(windowProperties);
 
     EngineObjectHandle inputManagerHandle = mObjectManager->CreateObject<InputManager>();
     mApplicationInfo.AppInputManager = mObjectManager->GetObjectAsUser<InputManager>(inputManagerHandle);

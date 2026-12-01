@@ -50,6 +50,8 @@ namespace Plu
                                           UInt32 queueFamilyIndex) override;
         bool CreateVulkanSurface(const TUsePointer<IWindow>& window, VkInstance instance,
                                  VkSurfaceKHR* outSurface) override;
+
+        TOwningPointer<IImGuiPlatformBackend> CreateImGuiPlatformBackend() override;
     };
 }
 #endif

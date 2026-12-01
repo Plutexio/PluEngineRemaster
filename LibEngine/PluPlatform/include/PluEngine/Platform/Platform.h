@@ -11,6 +11,7 @@
 #include "PluEngine/Core.h"
 #include "Platform.generated.h"
 #include "PluEngine/Core/ApplicationInfo.h"
+#include "PluEngine/Platform/ImGuiPlatformBackend.h"
 
 // Vulkan's dispatchable handles, declared exactly as vulkan_core.h does (VK_DEFINE_HANDLE), so the
 // platform layer needs no Vulkan headers. Repeating an identical typedef is legal C++.
@@ -60,6 +61,8 @@ namespace Plu
         // Logs and returns false on failure. The caller owns the surface (vkDestroySurfaceKHR).
         virtual bool CreateVulkanSurface(const TUsePointer<IWindow>& window, VkInstance instance,
                                          VkSurfaceKHR* outSurface) = 0;
+
+        virtual TOwningPointer<IImGuiPlatformBackend> CreateImGuiPlatformBackend() = 0;
 
         static TOwningPointer<IPlatform> PlutexCreatePlatform(const TUsePointer<EngineObjectManager>& objectManager,
                                                               ApplicationInfo* applicationInfo);

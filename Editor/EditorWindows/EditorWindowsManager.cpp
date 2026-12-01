@@ -263,8 +263,9 @@ void Plu::EditorWindowsManager::SaveLayout()
 		const IVec2 position = window->GetWindowPosition();
 		entry["X"] = position.x;
 		entry["Y"] = position.y;
-		entry["Width"] = window->GetWidth();
-		entry["Height"] = window->GetHeight();
+		const WindowProperties& logicalProperties = window->GetWindowProperties();
+		entry["Width"] = logicalProperties.Width;
+		entry["Height"] = logicalProperties.Height;
 		entry["Maximized"] = window->IsWindowMaximized();
 
 		nlohmann::json panelClasses = nlohmann::json::array();
