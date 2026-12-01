@@ -13,12 +13,14 @@
 
 namespace Plu
 {
+    class SceneRenderer;
     class IWindow;
 
     class PLUAPP_API Application
     {
     private:
         bool mGameExitRequested = false;
+        TUsePointer<SceneRenderer> mSceneRenderer;
 
         void WaitForGraphicsApi();
         void InitializeImGui();

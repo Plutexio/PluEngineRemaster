@@ -35,6 +35,7 @@
 #include "PluEngine/ThreadPool/ThreadPool.h"
 #include "PluEngine/Core/Reflection/TypeTraits.h"
 #include "PluEngine/Render/GraphicsAPIController.h"
+#include "PluEngine/Render/SceneRenderer.h"
 #include "PluEngine/Render/ImGui/ImGuiManager.h"
 #include "PluEngine/Render/Shaders/ShaderManager.h"
 #include "PluEngine/Vulkan/VulkanGraphicsController.h"
@@ -127,18 +128,11 @@ namespace Plu
         mApplicationInfo.AppInputManager->GetInputBackend()->Init();
         //mApplicationInfo.AppPlatform->SpawnConsoleWindow();
 
+        //Here we are waiting for Graphics API to initialize so we have some time to do other stuff
         JoltPhysics::Init(&mApplicationInfo);
-
         mApplicationInfo.AppScenesManager->Initialize(&mApplicationInfo);
-        WaitForGraphicsApi();
-        mApplicationInfo.AppGraphicsApiController->HandleNewWindow(mApplicationInfo.AppWindow);
-        InitializeImGui();
-        OnPostInit();
-
-        PLU_CORE_TRACE("Engine Initialized Successfully!");
-        PLU_TIMER_END("EngineInit");
-
-        std::chrono::high_resolution_clock::time_point lastFrame = std::chrono::high_resolution_clock::now();
+        mSceneRenderer = mObjectManager->CreateObject(SceneRenderer::GetStaticClass());
+        mSceneRenderer->Init(&mApplicationInfo);
 
         const std::optional<double> profilerExportAfter = PresentArgument<double>(mArgumentParser, "--profiler-export-after");
         const std::optional<std::string> profilerExportPathArg = PresentArgument<std::string>(mArgumentParser, "--profiler-export-path");
@@ -157,6 +151,16 @@ namespace Plu
                 PLU_CORE_ERROR("Profiler export to {} failed", profilerExportPath.CStr());
             }
         };
+
+        WaitForGraphicsApi();
+        mApplicationInfo.AppGraphicsApiController->HandleNewWindow(mApplicationInfo.AppWindow);
+        InitializeImGui();
+        OnPostInit();
+
+        PLU_CORE_TRACE("Engine Initialized Successfully!");
+        PLU_TIMER_END("EngineInit");
+
+        std::chrono::high_resolution_clock::time_point lastFrame = std::chrono::high_resolution_clock::now();
 
         while (mApplicationInfo.AppWindow && mApplicationInfo.AppWindow->IsRunning()) {
             bool waitedForEvents = false;
@@ -200,7 +204,8 @@ namespace Plu
                 mApplicationInfo.AppInputManager->EndFrame();
             }
             {
-                PLU_PROFILE_SCOPE("Graphics API OnUpdate");
+                PLU_PROFILE_SCOPE("Graphics API OnUpdate && SceneRenderer");
+                mSceneRenderer->RenderScene(mApplicationInfo.AppScenesManager->GetCurrentWorld(), deltaTime);
                 mApplicationInfo.AppGraphicsApiController->OnUpdate(deltaTime);
             }
             // Exit wins over travel: there is no point in loading a world for a game that is ending.

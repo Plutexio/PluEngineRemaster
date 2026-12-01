@@ -113,7 +113,6 @@ namespace Plu
 		bool DeleteWorldComponentImpl(TUsePointer<WorldComponent> component);
 	protected:
 		TUsePointer<GameObject> This();
-		TUsePointer<SceneWorld> GetWorld();
 	public:
 		GameObject() = default;
 		virtual ~GameObject() override;
@@ -187,6 +186,8 @@ namespace Plu
 		[[nodiscard]] Vec3 GetObjectScale() const;
 
 		[[nodiscard]] Matrix4 GetObjectWorldMatrix() const;
+
+		TUsePointer<SceneWorld> GetWorld();
 
 		// Setting a WORLD transform on an attached object folds the value back into the parent's
 		// space, so the object really lands where it was asked to.
