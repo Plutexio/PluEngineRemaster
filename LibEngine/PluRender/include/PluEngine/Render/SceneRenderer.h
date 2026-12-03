@@ -9,8 +9,10 @@
 
 namespace Plu
 {
+    class StaticMeshComponent;
     class GameObjectComponent;
     class SceneWorld;
+
     PLU_CLASS()
     class PLURENDER_API SceneRenderer : public EngineObject
     {
@@ -23,6 +25,13 @@ namespace Plu
 
         void SceneWorldComponentDestroy(TUsePointer<SceneWorld> world, TUsePointer<GameObjectComponent> component);
         void SceneWorldComponentNew(TUsePointer<SceneWorld> world, TUsePointer<GameObjectComponent> component);
+
+        struct SceneRenderInfo
+        {
+            //State of the Scene
+            HashMap<UInt64, TUsePointer<StaticMeshComponent>> StaticMeshComponents;
+        };
+        HashMap<EngineObjectHandle, SceneRenderInfo*> mSceneRenderInfos;
 
         struct SceneEvents
         {

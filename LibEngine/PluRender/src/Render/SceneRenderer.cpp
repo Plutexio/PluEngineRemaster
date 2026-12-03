@@ -8,6 +8,7 @@
 #include "PluEngine/Core/Objects/EngineObjectManager.h"
 #include "PluEngine/Gameplay/Scenes/SceneManager.h"
 #include "PluEngine/Gameplay/Scenes/SceneWorld.h"
+#include "PluEngine/Render/Components/StaticMeshComponent.h"
 
 void Plu::SceneRenderer::SubscribeSceneEvents(TUsePointer<SceneWorld> world)
 {
@@ -31,13 +32,19 @@ void Plu::SceneRenderer::UnsubscribeSceneEvents(EngineObjectHandle worldHandle)
 void Plu::SceneRenderer::SceneWorldComponentDestroy(TUsePointer<SceneWorld> world,
     TUsePointer<GameObjectComponent> component)
 {
-
+    SceneRenderInfo* renderInfo = mSceneRenderInfos[world->GetObjectHandle()];
+    if (component->GetClass()->IsDerivedOfOrSame(StaticMeshComponent::GetStaticClass())) {
+        renderInfo->StaticMeshComponents.Remove(component->Uuid);
+    }
 }
 
 void Plu::SceneRenderer::SceneWorldComponentNew(TUsePointer<SceneWorld> world,
                                                 TUsePointer<GameObjectComponent> component)
 {
-
+    SceneRenderInfo* renderInfo = mSceneRenderInfos[world->GetObjectHandle()];
+    if (component->GetClass()->IsDerivedOfOrSame(StaticMeshComponent::GetStaticClass())) {
+        renderInfo->StaticMeshComponents.Insert(component->Uuid, component);
+    }
 }
 
 Plu::SceneRenderer::SceneRenderer() = default;

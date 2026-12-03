@@ -204,8 +204,7 @@ namespace Plu
                 mApplicationInfo.AppInputManager->EndFrame();
             }
             {
-                PLU_PROFILE_SCOPE("Graphics API OnUpdate && SceneRenderer");
-                mSceneRenderer->RenderScene(mApplicationInfo.AppScenesManager->GetCurrentWorld(), deltaTime);
+                PLU_PROFILE_SCOPE("Graphics API OnUpdate");
                 mApplicationInfo.AppGraphicsApiController->OnUpdate(deltaTime);
             }
             // Exit wins over travel: there is no point in loading a world for a game that is ending.
