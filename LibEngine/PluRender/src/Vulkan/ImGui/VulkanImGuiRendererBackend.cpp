@@ -8,6 +8,7 @@
 #include "PluBase/Log.h"
 #include "PluEngine/Platform/Window.h"
 #include "PluEngine/Timer.h"
+#include "PluEngine/Vulkan/Utils/SingleTimCommands.h"
 
 namespace
 {
@@ -30,7 +31,7 @@ Plu::VulkanImGuiRendererBackend::VulkanImGuiRendererBackend(PluVkContext* contex
 
 Plu::VulkanImGuiRendererBackend::~VulkanImGuiRendererBackend()
 {
-    vkDeviceWaitIdle(mContext->LogicalDevice);
+    WaitDeviceIdle(mContext);
     vkDestroyDescriptorPool(mContext->LogicalDevice, mSharedDescriptorPool, nullptr);
 }
 
@@ -99,7 +100,7 @@ void Plu::VulkanImGuiRendererBackend::DiscardDrawData(UInt32 windowID)
 void Plu::VulkanImGuiRendererBackend::ShutdownForWindow(UInt32 windowID)
 {
     DiscardDrawData(windowID);
-    vkDeviceWaitIdle(mContext->LogicalDevice);
+    WaitDeviceIdle(mContext);
     ImGui_ImplVulkan_Shutdown();
 }
 
@@ -122,8 +123,11 @@ void Plu::VulkanImGuiRendererBackend::RecordWindow(UInt32 windowID, VkCommandBuf
     ImGuiContext* previousContext = ImGui::GetCurrentContext();
     ImGui::SetCurrentContext(*submittedContext);
     ImDrawData* drawData = ImGui::GetDrawData();
-    if (WillDestroyTextures(*drawData)) vkDeviceWaitIdle(mContext->LogicalDevice);
-    ImGui_ImplVulkan_RenderDrawData(drawData, commandBuffer);
+    {
+        std::lock_guard queueGuard(mContext->QueueMutex);
+        if (WillDestroyTextures(*drawData)) vkDeviceWaitIdle(mContext->LogicalDevice);
+        ImGui_ImplVulkan_RenderDrawData(drawData, commandBuffer);
+    }
     ImGui::SetCurrentContext(previousContext);
 
     DiscardDrawData(windowID);

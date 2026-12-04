@@ -20,8 +20,11 @@
 #include "PluEngine/Vulkan/Buffers/VertexBuffer.h"
 #include "PluSTL/Pointers/ThreadObjectCreation.h"
 #include "PluEngine/Vulkan/VulkanShader.h"
+#include "PluEngine/Vulkan/Buffers/IndexBuffer.h"
+#include "PluEngine/Vulkan/Buffers/VertexBuffer.h"
 #include "PluEngine/Vulkan/Images/Framebuffer.h"
 #include "PluEngine/Vulkan/ImGui/VulkanImGuiRendererBackend.h"
+#include "PluEngine/Vulkan/Utils/SingleTimCommands.h"
 
 
 void Plu::VulkanGraphicsController::CreateInstance()
@@ -607,7 +610,7 @@ void Plu::VulkanGraphicsController::CleanupAfterWindow(TUsePointer<IWindow> wind
 {
     std::lock_guard guard(mSwapchainMutex);
     if (!mHandledWindows.Contains(window->GetWindowID())) return;
-    vkDeviceWaitIdle(mPluVkContext.LogicalDevice);
+    WaitDeviceIdle(&mPluVkContext);
     mHandledWindows.Remove(window->GetWindowID());
     CleanupSwapchain(window);
     PluVkWindowContext* windowCtx = &mPluVkContext.WindowContexts[window->GetWindowID()];
@@ -623,7 +626,7 @@ void Plu::VulkanGraphicsController::CleanupAfterWindow(TUsePointer<IWindow> wind
 
 void Plu::VulkanGraphicsController::CleanupSwapchain(TUsePointer<IWindow> window)
 {
-    vkDeviceWaitIdle(mPluVkContext.LogicalDevice);
+    WaitDeviceIdle(&mPluVkContext);
     PluVkWindowContext* windowCtx = &mPluVkContext.WindowContexts[window->GetWindowID()];
     for (auto framebuffer : windowCtx->Framebuffers) {
         mAppInfo->AppObjectManager->DestroyObject(framebuffer->GetObjectHandle());
@@ -649,10 +652,44 @@ void Plu::VulkanGraphicsController::LoadShader(TUsePointer<Shader> shader)
     LoadShaderInternal(shader, true);
 }
 
+void Plu::VulkanGraphicsController::LoadMesh(TUsePointer<StaticMesh> staticMesh)
+{
+    mAppInfo->AppThreadPool->Run([staticMesh, this]() {
+        if (!staticMesh) return;
+        if (mMeshesBuffers.Contains(staticMesh->Uuid)) return;
+        ThreadObjectCreationContext ctx(GetMainThreadId());
+        ThreadCreationLock lock(ctx);
+        TOwningPointer<IndexBuffer> indexBuffer = CreateOwningForThread<IndexBuffer>(lock, &staticMesh->StaticMeshData.Indices, &mPluVkContext);
+        TOwningPointer<VertexBuffer> vertexBuffer = CreateOwningForThread<VertexBuffer>(lock, &staticMesh->StaticMeshData.Vertices, &mPluVkContext);
+        lock.Release();
+        mMeshesBuffers.Insert(staticMesh->Uuid, {std::move(indexBuffer), std::move(vertexBuffer)});
+        PLU_CORE_TRACE("VkAPI Static Mesh Loaded!");
+    }, ETaskPrority::BACKGROUND);
+}
+
+void Plu::VulkanGraphicsController::LoadMesh(TUsePointer<SkeletalMesh> skeletalMesh)
+{
+    PLU_CORE_CRITICAL("VkAPI Skeletal meshes not supported! yet!");
+    PLU_DEBUGBREAK();
+}
+
+Plu::TUsePointer<Plu::RenderTarget> Plu::VulkanGraphicsController::CreateRenderTarget(
+    RenderTargetInfo *renderTargetInfo)
+{
+}
+
+ImTextureID Plu::VulkanGraphicsController::GetImGuiTexture(TUsePointer<RenderTarget> renderTarget)
+{
+}
+
+void Plu::VulkanGraphicsController::RenderView(Plu::RenderView *renderView)
+{
+}
+
 void Plu::VulkanGraphicsController::HandleNewWindow(TUsePointer<IWindow> window)
 {
     if (std::this_thread::get_id() != GetMainThreadId()) {
-        PLU_CORE_ERROR("Handling of new windows can only happen on main thread!");
+        PLU_CORE_ERROR("VkAPI Handling of new windows can only happen on main thread!");
         return;
     }
     std::lock_guard guard(mSwapchainMutex);
@@ -663,7 +700,7 @@ void Plu::VulkanGraphicsController::HandleNewWindow(TUsePointer<IWindow> window)
     CreateSwapchainFramebuffers(window);
     CreateSemaphores(window);
     mHandledWindows.Insert(window->GetWindowID());
-    PLU_CORE_INFO("New window handled by Vulkan API");
+    PLU_CORE_INFO("VkAPI New window handled by Vulkan API");
 
     window->SubscribeToEvent("WindowResized", [window, this](void* data) {
         HandleWindowResize(window);
@@ -703,7 +740,7 @@ void Plu::VulkanGraphicsController::Init()
         CleanupAfterWindow(window);
     });
     mAppInfo->AppThreadPool->Run([this]() {
-        PLU_CORE_INFO("Initializing Vulkan Graphics API...");
+        PLU_CORE_INFO("VkAPI Initializing Vulkan Graphics API...");
 
         CreateInstance();
         ChoosePhysicalDevice(PhysicalDevicePreference::Discrete);
@@ -723,7 +760,7 @@ void Plu::VulkanGraphicsController::Init()
         AllocateCommandBuffers();
         CreateFences();
 
-        PLU_CORE_INFO("Initialized Vulkan Graphics API");
+        PLU_CORE_INFO("VkAPI Initialized Vulkan Graphics API");
         mIsReadyToRender.store(true);
     });
 }
@@ -777,11 +814,11 @@ void Plu::VulkanGraphicsController::OnUpdate(float deltaTime)
 
     if (mRebuildPipeline.load() && mIsReadyToRender.load()) {
         mRebuildPipeline.store(false);
-        vkDeviceWaitIdle(mPluVkContext.LogicalDevice);
-        PLU_CORE_INFO("Rebuilding Pipeline...");
+        WaitDeviceIdle(&mPluVkContext);
+        PLU_CORE_INFO("VkAPI Rebuilding Pipeline...");
         DestroyPipeline(false);
         CreatePipeline(false);
-        PLU_CORE_INFO("Rebuilt Pipeline!");
+        PLU_CORE_INFO("VkAPI Rebuilt Pipeline!");
     }
 
     if (mHandledWindows.IsEmpty() || !mIsReadyToRender.load()) return;
@@ -856,6 +893,7 @@ void Plu::VulkanGraphicsController::OnUpdate(float deltaTime)
     submitInfo.signalSemaphoreCount = acquiredImages.Size();
     submitInfo.pSignalSemaphores = signalSemaphores;
 
+    std::unique_lock queueGuard(mPluVkContext.QueueMutex);
     res = vkQueueSubmit(mPluVkContext.GraphicsQueue, 1, &submitInfo, mInFlightFences[mCurrentFrame]);
     if (res != VK_SUCCESS) {
         throw std::runtime_error("Queue Submit");
@@ -871,6 +909,7 @@ void Plu::VulkanGraphicsController::OnUpdate(float deltaTime)
     presentInfo.pImageIndices = indicies;
 
     vkQueuePresentKHR(mPluVkContext.GraphicsQueue, &presentInfo);
+    queueGuard.unlock();
     mCurrentFrame = (mCurrentFrame + 1) % FramesInFlight;
 
     free(indicies);
@@ -881,7 +920,7 @@ void Plu::VulkanGraphicsController::OnUpdate(float deltaTime)
 
 void Plu::VulkanGraphicsController::Shutdown()
 {
-    if (mPluVkContext.LogicalDevice) vkDeviceWaitIdle(mPluVkContext.LogicalDevice);
+    if (mPluVkContext.LogicalDevice) WaitDeviceIdle(&mPluVkContext);
     CleanupAfterWindow(mAppInfo->AppWindow);
     mShaders.ForEach([this](auto idx, const auto& shader) {
         mAppInfo->AppObjectManager->DestroyObject(shader->GetObjectHandle());
@@ -889,4 +928,6 @@ void Plu::VulkanGraphicsController::Shutdown()
     mLoadedShaders.ForEach([](auto idx, const auto& shader) {
         shader->FreePrecompiledCode();
     });
+    mMeshesBuffers.Clear();
+    DestroyThreadCommandPools(&mPluVkContext);
 }

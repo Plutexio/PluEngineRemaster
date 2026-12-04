@@ -13,11 +13,20 @@ import vulkan_hpp
 
 #include <vk_mem_alloc.h>
 
+#include <atomic>
+#include <mutex>
+
 namespace Plu
 {
     class Framebuffer;
     class TextureView;
     static constexpr UInt32 FramesInFlight = 2;
+
+    struct PluVkThreadCommandPool
+    {
+        VkCommandPool Pool = VK_NULL_HANDLE;
+        VkFence Fence = VK_NULL_HANDLE;
+    };
 
     struct PluVkWindowContext
     {
@@ -45,6 +54,12 @@ namespace Plu
         VkPhysicalDeviceProperties PhysicalDeviceProperties;
 
         UInt32 GraphicsQueueIdx;
+
+        std::mutex QueueMutex;
+
+        std::mutex ThreadCommandPoolsMutex;
+        DynamicArray<PluVkThreadCommandPool> ThreadCommandPools;
+        std::atomic<UInt32> ThreadCommandPoolsGeneration = 0;
     };
 }
 

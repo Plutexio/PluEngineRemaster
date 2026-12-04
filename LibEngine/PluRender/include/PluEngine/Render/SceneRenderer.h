@@ -9,6 +9,7 @@
 
 namespace Plu
 {
+    class WorldComponent;
     class StaticMeshComponent;
     class GameObjectComponent;
     class SceneWorld;
@@ -26,12 +27,7 @@ namespace Plu
         void SceneWorldComponentDestroy(TUsePointer<SceneWorld> world, TUsePointer<GameObjectComponent> component);
         void SceneWorldComponentNew(TUsePointer<SceneWorld> world, TUsePointer<GameObjectComponent> component);
 
-        struct SceneRenderInfo
-        {
-            //State of the Scene
-            HashMap<UInt64, TUsePointer<StaticMeshComponent>> StaticMeshComponents;
-        };
-        HashMap<EngineObjectHandle, SceneRenderInfo*> mSceneRenderInfos;
+        HashMap<UInt64, std::tuple<Int32, Int32, Int32>> mObjectScRtLcEvents;
 
         struct SceneEvents
         {
@@ -42,6 +38,8 @@ namespace Plu
     public:
         SceneRenderer();
         ~SceneRenderer() override;
+
+        void RecalculateComponent(TUsePointer<WorldComponent> component);
 
         void Init(ApplicationInfo* appInfo);
         void RenderScene(TUsePointer<SceneWorld> world, float deltaTime);

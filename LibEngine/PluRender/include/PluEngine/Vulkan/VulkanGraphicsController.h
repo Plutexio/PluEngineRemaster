@@ -13,6 +13,8 @@
 
 namespace Plu
 {
+    class VertexBuffer;
+    class IndexBuffer;
     class Framebuffer;
     class VulkanImGuiRendererBackend;
     class VulkanShader;
@@ -58,6 +60,10 @@ namespace Plu
         std::atomic_bool mRebuildPipeline = false;
 
         TUsePointer<VulkanImGuiRendererBackend> mImGuiRendererBackend;
+
+
+        ConcurrentHashMap<UInt64, std::pair<TOwningPointer<IndexBuffer>, TOwningPointer<VertexBuffer>>> mMeshesBuffers;
+
 
         //When any modifications to Pipelines or Shaders happen
         std::mutex mPipelineShaderMutex;
@@ -106,8 +112,16 @@ namespace Plu
         String APIShaderLangName() override;
 
         void LoadShader(TUsePointer<Shader> shader) override;
-        void HandleNewWindow(TUsePointer<IWindow> window) override;
 
+        void LoadMesh(TUsePointer<StaticMesh> staticMesh) override;
+
+        void LoadMesh(TUsePointer<SkeletalMesh> skeletalMesh) override;
+        TUsePointer<RenderTarget> CreateRenderTarget(RenderTargetInfo *renderTargetInfo) override;
+        ImTextureID GetImGuiTexture(TUsePointer<RenderTarget> renderTarget) override;
+
+        void RenderView(Plu::RenderView *renderView) override;
+
+        void HandleNewWindow(TUsePointer<IWindow> window) override;
         void HandleWindowResize(TUsePointer<IWindow> window) override;
 
         TOwningPointer<IImGuiRendererBackend> CreateImGuiRendererBackend() override;

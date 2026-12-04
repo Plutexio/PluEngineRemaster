@@ -9,9 +9,13 @@
 #include "PluEngine/Core/Reflection/ClassPointer.h"
 #include "PluEngine/Render/ImGui/ImGuiRendererBackend.h"
 #include "GraphicsAPIController.generated.h"
+#include "RenderStructs.h"
 
 namespace Plu
 {
+    struct RenderTargetInfo;
+    struct SkeletalMesh;
+    struct StaticMesh;
     class IWindow;
     class Shader;
 
@@ -39,8 +43,14 @@ namespace Plu
         virtual String APIShaderLangName() = 0;
 
         virtual void LoadShader(TUsePointer<Shader> shader) = 0;
-        virtual void HandleNewWindow(TUsePointer<IWindow> window) = 0;
+        virtual void LoadMesh(TUsePointer<StaticMesh> staticMesh) = 0;
+        virtual void LoadMesh(TUsePointer<SkeletalMesh> skeletalMesh) = 0;
+        virtual TUsePointer<RenderTarget> CreateRenderTarget(RenderTargetInfo* renderTargetInfo) = 0;
+        virtual ImTextureID GetImGuiTexture(TUsePointer<RenderTarget> renderTarget) = 0;
 
+        virtual void RenderView(RenderView* renderView) = 0;
+
+        virtual void HandleNewWindow(TUsePointer<IWindow> window) = 0;
         virtual void HandleWindowResize(TUsePointer<IWindow> window) = 0;
 
         virtual TOwningPointer<IImGuiRendererBackend> CreateImGuiRendererBackend() = 0;

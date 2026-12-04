@@ -8,6 +8,8 @@
 #include "PluEngine/Core/Objects/EngineObjectManager.h"
 #include "PluEngine/Gameplay/Scenes/SceneManager.h"
 #include "PluEngine/Gameplay/Scenes/SceneWorld.h"
+#include "PluEngine/Render/Components/InstancedStaticMeshComponent.h"
+#include "PluEngine/Render/Components/SkeletalMeshComponent.h"
 #include "PluEngine/Render/Components/StaticMeshComponent.h"
 
 void Plu::SceneRenderer::SubscribeSceneEvents(TUsePointer<SceneWorld> world)
@@ -32,24 +34,53 @@ void Plu::SceneRenderer::UnsubscribeSceneEvents(EngineObjectHandle worldHandle)
 void Plu::SceneRenderer::SceneWorldComponentDestroy(TUsePointer<SceneWorld> world,
     TUsePointer<GameObjectComponent> component)
 {
-    SceneRenderInfo* renderInfo = mSceneRenderInfos[world->GetObjectHandle()];
-    if (component->GetClass()->IsDerivedOfOrSame(StaticMeshComponent::GetStaticClass())) {
-        renderInfo->StaticMeshComponents.Remove(component->Uuid);
+    if (!component->GetClass()->IsDerivedOfOrSame({
+        StaticMeshComponent::GetStaticClass(),
+        InstancedStaticMeshComponent::GetStaticClass(),
+        SkeletalMeshComponent::GetStaticClass()
+    }))
+        return;
+    if (!mObjectScRtLcEvents.Contains(component->GetParentGameObject()->GetObjectUUID())) {
+        TUsePointer<GameObject> gameObject = component->GetParentGameObject();
+        gameObject->UnsubscribeFromEvent("LocationChange", std::get<2>(mObjectScRtLcEvents[gameObject->GetObjectUUID()]));
+        gameObject->UnsubscribeFromEvent("RotationChange", std::get<1>(mObjectScRtLcEvents[gameObject->GetObjectUUID()]));
+        gameObject->UnsubscribeFromEvent("ScaleChange", std::get<0>(mObjectScRtLcEvents[gameObject->GetObjectUUID()]));
+        mObjectScRtLcEvents.Remove(gameObject->GetObjectUUID());
     }
 }
 
 void Plu::SceneRenderer::SceneWorldComponentNew(TUsePointer<SceneWorld> world,
                                                 TUsePointer<GameObjectComponent> component)
 {
-    SceneRenderInfo* renderInfo = mSceneRenderInfos[world->GetObjectHandle()];
-    if (component->GetClass()->IsDerivedOfOrSame(StaticMeshComponent::GetStaticClass())) {
-        renderInfo->StaticMeshComponents.Insert(component->Uuid, component);
+    if (!component->GetClass()->IsDerivedOfOrSame({
+        StaticMeshComponent::GetStaticClass(),
+        InstancedStaticMeshComponent::GetStaticClass(),
+        SkeletalMeshComponent::GetStaticClass()
+    }))
+         return;
+    if (!mObjectScRtLcEvents.Contains(component->GetParentGameObject()->GetObjectUUID())) {
+        TUsePointer<GameObject> gameObject = component->GetParentGameObject();
+        Int32 locEvent = gameObject->SubscribeToEvent("LocationChange", [this, component](void*) {
+            RecalculateComponent(component);
+        });
+        Int32 rotEvent = gameObject->SubscribeToEvent("RotationChange", [this, component](void*) {
+            RecalculateComponent(component);
+        });
+        Int32 scaleEvent = gameObject->SubscribeToEvent("ScaleChange", [this, component](void*) {
+            RecalculateComponent(component);
+        });
+        mObjectScRtLcEvents.Insert(gameObject->GetObjectUUID(), {scaleEvent, rotEvent, locEvent});
     }
 }
 
 Plu::SceneRenderer::SceneRenderer() = default;
 
 Plu::SceneRenderer::~SceneRenderer() = default;
+
+void Plu::SceneRenderer::RecalculateComponent(TUsePointer<WorldComponent> component)
+{
+
+}
 
 void Plu::SceneRenderer::Init(ApplicationInfo *appInfo)
 {

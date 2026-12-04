@@ -183,6 +183,7 @@ namespace Plu
 		[[nodiscard]] bool IsChildOf(TypeInfo* potentialParent); //Base type is ?
 		[[nodiscard]] bool IsDerivedOf(TypeInfo* potentialParent); //Can scan more types
 		[[nodiscard]] bool IsDerivedOfOrSame(TypeInfo* potentialParent); //Can scan more types
+		[[nodiscard]] bool IsDerivedOfOrSame(DynamicArray<TypeInfo*> potentialParents);
 
 		SerializeJsonFunc SerializeToJson = [this](void* obj)->nlohmann::json {
 			String info = "No JSON serialization for type: ";

@@ -8,10 +8,10 @@
 
 namespace Plu
 {
-    class IndexBuffer final : public Buffer<UInt16>
+    class IndexBuffer final : public Buffer<UInt32>
     {
     public:
-        IndexBuffer(DynamicArray<UInt16>* indices, PluVkContext* context);
+        IndexBuffer(DynamicArray<UInt32>* indices, PluVkContext* context);
         ~IndexBuffer() override;
     };
 }
