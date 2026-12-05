@@ -657,6 +657,7 @@ void Plu::VulkanGraphicsController::LoadMesh(TUsePointer<StaticMesh> staticMesh)
     mAppInfo->AppThreadPool->Run([staticMesh, this]() {
         if (!staticMesh) return;
         if (mMeshesBuffers.Contains(staticMesh->Uuid)) return;
+        if (!mMeshesInLoading.Insert(staticMesh->Uuid)) return;
         ThreadObjectCreationContext ctx(GetMainThreadId());
         ThreadCreationLock lock(ctx);
         TOwningPointer<IndexBuffer> indexBuffer = CreateOwningForThread<IndexBuffer>(lock, &staticMesh->StaticMeshData.Indices, &mPluVkContext);
@@ -664,6 +665,7 @@ void Plu::VulkanGraphicsController::LoadMesh(TUsePointer<StaticMesh> staticMesh)
         lock.Release();
         mMeshesBuffers.Insert(staticMesh->Uuid, {std::move(indexBuffer), std::move(vertexBuffer)});
         PLU_CORE_TRACE("VkAPI Static Mesh Loaded!");
+        mMeshesInLoading.Remove(staticMesh->Uuid);
     }, ETaskPrority::BACKGROUND);
 }
 
@@ -680,6 +682,16 @@ Plu::TUsePointer<Plu::RenderTarget> Plu::VulkanGraphicsController::CreateRenderT
 
 ImTextureID Plu::VulkanGraphicsController::GetImGuiTexture(TUsePointer<RenderTarget> renderTarget)
 {
+}
+
+bool Plu::VulkanGraphicsController::IsMeshLoaded(TUsePointer<StaticMesh> staticMesh)
+{
+    return mMeshesBuffers.Contains(staticMesh->Uuid);
+}
+
+bool Plu::VulkanGraphicsController::IsMeshLoaded(TUsePointer<SkeletalMesh> skeletalMesh)
+{
+    return false;
 }
 
 void Plu::VulkanGraphicsController::RenderView(Plu::RenderView *renderView)

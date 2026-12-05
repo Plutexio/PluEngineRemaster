@@ -8,6 +8,8 @@
 #include "PluEngine/Core/Objects/EngineObjectManager.h"
 #include "PluEngine/Gameplay/Scenes/SceneManager.h"
 #include "PluEngine/Gameplay/Scenes/SceneWorld.h"
+#include "PluEngine/Render/GraphicsAPIController.h"
+#include "PluEngine/Render/RenderStructs.h"
 #include "PluEngine/Render/Components/InstancedStaticMeshComponent.h"
 #include "PluEngine/Render/Components/SkeletalMeshComponent.h"
 #include "PluEngine/Render/Components/StaticMeshComponent.h"
@@ -40,13 +42,15 @@ void Plu::SceneRenderer::SceneWorldComponentDestroy(TUsePointer<SceneWorld> worl
         SkeletalMeshComponent::GetStaticClass()
     }))
         return;
-    if (!mObjectScRtLcEvents.Contains(component->GetParentGameObject()->GetObjectUUID())) {
+    SceneRenderInfo* renderInfo = &mSceneRenderInfos[world->GetObjectHandle()];
+    if (!renderInfo->mObjectScRtLcEvents.Contains(component->GetParentGameObject()->GetObjectUUID())) {
         TUsePointer<GameObject> gameObject = component->GetParentGameObject();
-        gameObject->UnsubscribeFromEvent("LocationChange", std::get<2>(mObjectScRtLcEvents[gameObject->GetObjectUUID()]));
-        gameObject->UnsubscribeFromEvent("RotationChange", std::get<1>(mObjectScRtLcEvents[gameObject->GetObjectUUID()]));
-        gameObject->UnsubscribeFromEvent("ScaleChange", std::get<0>(mObjectScRtLcEvents[gameObject->GetObjectUUID()]));
-        mObjectScRtLcEvents.Remove(gameObject->GetObjectUUID());
+        gameObject->UnsubscribeFromEvent("LocationChange", std::get<2>(renderInfo->mObjectScRtLcEvents[gameObject->GetObjectUUID()]));
+        gameObject->UnsubscribeFromEvent("RotationChange", std::get<1>(renderInfo->mObjectScRtLcEvents[gameObject->GetObjectUUID()]));
+        gameObject->UnsubscribeFromEvent("ScaleChange", std::get<0>(renderInfo->mObjectScRtLcEvents[gameObject->GetObjectUUID()]));
+        renderInfo->mObjectScRtLcEvents.Remove(gameObject->GetObjectUUID());
     }
+    renderInfo->mStaticMeshComponents.Remove(component->Uuid);
 }
 
 void Plu::SceneRenderer::SceneWorldComponentNew(TUsePointer<SceneWorld> world,
@@ -58,7 +62,8 @@ void Plu::SceneRenderer::SceneWorldComponentNew(TUsePointer<SceneWorld> world,
         SkeletalMeshComponent::GetStaticClass()
     }))
          return;
-    if (!mObjectScRtLcEvents.Contains(component->GetParentGameObject()->GetObjectUUID())) {
+    SceneRenderInfo* renderInfo = &mSceneRenderInfos[world->GetObjectHandle()];
+    if (!renderInfo->mObjectScRtLcEvents.Contains(component->GetParentGameObject()->GetObjectUUID())) {
         TUsePointer<GameObject> gameObject = component->GetParentGameObject();
         Int32 locEvent = gameObject->SubscribeToEvent("LocationChange", [this, component](void*) {
             RecalculateComponent(component);
@@ -69,8 +74,10 @@ void Plu::SceneRenderer::SceneWorldComponentNew(TUsePointer<SceneWorld> world,
         Int32 scaleEvent = gameObject->SubscribeToEvent("ScaleChange", [this, component](void*) {
             RecalculateComponent(component);
         });
-        mObjectScRtLcEvents.Insert(gameObject->GetObjectUUID(), {scaleEvent, rotEvent, locEvent});
+        renderInfo->mObjectScRtLcEvents.Insert(gameObject->GetObjectUUID(), {scaleEvent, rotEvent, locEvent});
     }
+    renderInfo->mStaticMeshComponents.Insert(component->Uuid, component);
+    RecalculateComponent(component);
 }
 
 Plu::SceneRenderer::SceneRenderer() = default;
@@ -98,7 +105,24 @@ void Plu::SceneRenderer::Init(ApplicationInfo *appInfo)
 
 void Plu::SceneRenderer::RenderScene(TUsePointer<SceneWorld> world, float deltaTime)
 {
+    RenderView* renderView = new RenderView();
 
+    SceneRenderInfo* renderInfo = &mSceneRenderInfos[world->GetObjectHandle()];
+    for (std::pair<UInt64, TUsePointer<StaticMeshComponent>>& staticMeshComp: renderInfo->mStaticMeshComponents) {
+        RenderItem renderItem = {};
+        renderItem.Mesh = staticMeshComp.second->GetStaticMesh()->Uuid;
+        if (!mAppInfo->AppGraphicsApiController->IsMeshLoaded(staticMeshComp.second->GetStaticMesh())) {
+            mAppInfo->AppGraphicsApiController->LoadMesh(staticMeshComp.second->GetStaticMesh());
+        }
+        UInt64 idx = renderView->Instances.Size();
+        renderItem.FirstInstance = idx;
+        renderView->Instances.PushBack(staticMeshComp.second->GetWorldMatrix());
+        renderItem.InstanceCount = 1;
+        renderView->OpaqueItems.PushBack(renderItem);
+    }
+
+    mAppInfo->AppGraphicsApiController->RenderView(renderView);
+    delete renderView;
 }
 
 void Plu::SceneRenderer::Shutdown()

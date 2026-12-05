@@ -47,6 +47,8 @@ namespace Plu
         virtual void LoadMesh(TUsePointer<SkeletalMesh> skeletalMesh) = 0;
         virtual TUsePointer<RenderTarget> CreateRenderTarget(RenderTargetInfo* renderTargetInfo) = 0;
         virtual ImTextureID GetImGuiTexture(TUsePointer<RenderTarget> renderTarget) = 0;
+        virtual bool IsMeshLoaded(TUsePointer<StaticMesh> staticMesh) = 0;
+        virtual bool IsMeshLoaded(TUsePointer<SkeletalMesh> skeletalMesh) = 0;
 
         virtual void RenderView(RenderView* renderView) = 0;
 

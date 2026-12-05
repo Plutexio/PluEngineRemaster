@@ -62,6 +62,7 @@ namespace Plu
         TUsePointer<VulkanImGuiRendererBackend> mImGuiRendererBackend;
 
 
+        ConcurrentHashSet<UInt64> mMeshesInLoading;
         ConcurrentHashMap<UInt64, std::pair<TOwningPointer<IndexBuffer>, TOwningPointer<VertexBuffer>>> mMeshesBuffers;
 
 
@@ -118,6 +119,9 @@ namespace Plu
         void LoadMesh(TUsePointer<SkeletalMesh> skeletalMesh) override;
         TUsePointer<RenderTarget> CreateRenderTarget(RenderTargetInfo *renderTargetInfo) override;
         ImTextureID GetImGuiTexture(TUsePointer<RenderTarget> renderTarget) override;
+
+        bool IsMeshLoaded(TUsePointer<StaticMesh> staticMesh) override;
+        bool IsMeshLoaded(TUsePointer<SkeletalMesh> skeletalMesh) override;
 
         void RenderView(Plu::RenderView *renderView) override;
 

@@ -27,7 +27,12 @@ namespace Plu
         void SceneWorldComponentDestroy(TUsePointer<SceneWorld> world, TUsePointer<GameObjectComponent> component);
         void SceneWorldComponentNew(TUsePointer<SceneWorld> world, TUsePointer<GameObjectComponent> component);
 
-        HashMap<UInt64, std::tuple<Int32, Int32, Int32>> mObjectScRtLcEvents;
+        struct SceneRenderInfo
+        {
+            HashMap<UInt64, std::tuple<Int32, Int32, Int32>> mObjectScRtLcEvents;
+            HashMap<UInt64, TUsePointer<StaticMeshComponent>> mStaticMeshComponents;
+        };
+        HashMap<EngineObjectHandle, SceneRenderInfo> mSceneRenderInfos;
 
         struct SceneEvents
         {
