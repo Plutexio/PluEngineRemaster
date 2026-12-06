@@ -12,6 +12,7 @@
 #include "PluEngine/Platform/Window.h"
 #include "PluBase/Types.h"
 #include "PluEngine/Core/Objects/EngineObjectManager.h"
+#include "PluEngine/Gameplay/Scenes/SceneManager.h"
 #include "PluEngine/Platform/WindowsManager.h"
 #include "PluEngine/Render/Shaders/Shader.h"
 #include "PluEngine/Render/Shaders/ShaderManager.h"
@@ -696,6 +697,7 @@ bool Plu::VulkanGraphicsController::IsMeshLoaded(TUsePointer<SkeletalMesh> skele
 
 void Plu::VulkanGraphicsController::RenderView(Plu::RenderView *renderView)
 {
+
 }
 
 void Plu::VulkanGraphicsController::HandleNewWindow(TUsePointer<IWindow> window)
@@ -867,6 +869,8 @@ void Plu::VulkanGraphicsController::OnUpdate(float deltaTime)
     if (res != VK_SUCCESS) {
         throw std::runtime_error("Begin Command Buffer!");
     }
+
+    RenderScenes();
 
     UInt32* indicies = static_cast<UInt32 *>(malloc(sizeof(UInt32) * acquiredImages.Size()));
     VkSwapchainKHR* swapchains = static_cast<VkSwapchainKHR *>(malloc(sizeof(VkSwapchainKHR) * acquiredImages.Size()));

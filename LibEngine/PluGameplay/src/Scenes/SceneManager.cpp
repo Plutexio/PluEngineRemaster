@@ -874,6 +874,10 @@ UInt32 Plu::SceneManager::ReloadPythonComponents(DeserializationContext* dc, con
 	return recreated;
 }
 
+void Plu::SceneManager::RenderScenes()
+{
+}
+
 void Plu::SceneManager::ReloadPythonInstances(const DynamicArray<String>& typeNames)
 {
 	PLU_PROFILE_SCOPE("ReloadPythonInstances");

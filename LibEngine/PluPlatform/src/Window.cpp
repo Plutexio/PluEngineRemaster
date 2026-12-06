@@ -21,6 +21,11 @@ namespace Plu
         mProperties = properties;
     }
 
+    IVec2 IWindow::GetSize()
+    {
+        return {GetWidth(), GetHeight()};
+    }
+
     // Engine window ids are handed out here and never reused within a session; the first window
     // created (the main one) gets 0, which the rest of the engine treats as "the main window".
     static UInt32 gNextWindowID = 0;

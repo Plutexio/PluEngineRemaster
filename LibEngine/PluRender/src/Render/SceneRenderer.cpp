@@ -6,8 +6,11 @@
 
 #include "PluEngine/Core/ApplicationInfo.h"
 #include "PluEngine/Core/Objects/EngineObjectManager.h"
+#include "PluEngine/Gameplay/GameClient.h"
+#include "PluEngine/Gameplay/GameLocalPlayer.h"
 #include "PluEngine/Gameplay/Scenes/SceneManager.h"
 #include "PluEngine/Gameplay/Scenes/SceneWorld.h"
+#include "PluEngine/Platform/Window.h"
 #include "PluEngine/Render/GraphicsAPIController.h"
 #include "PluEngine/Render/RenderStructs.h"
 #include "PluEngine/Render/Components/InstancedStaticMeshComponent.h"
@@ -120,6 +123,9 @@ void Plu::SceneRenderer::RenderScene(TUsePointer<SceneWorld> world, float deltaT
         renderItem.InstanceCount = 1;
         renderView->OpaqueItems.PushBack(renderItem);
     }
+    renderView->View = mAppInfo->Client->GetLocalPlayerByID(0)->FindController()->GetControlledPuppetCamera()->GetCameraView(
+        mAppInfo->AppWindow->GetSize()
+    );
 
     mAppInfo->AppGraphicsApiController->RenderView(renderView);
     delete renderView;

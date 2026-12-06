@@ -33,6 +33,8 @@ namespace Plu
         REFLECTION_BODY_GRAPHICSAPICONTROLLER()
     protected:
         ApplicationInfo* mAppInfo = nullptr;
+
+        void RenderScenes() const;
     public:
         GraphicsApiController() = default;
         ~GraphicsApiController() override = default;

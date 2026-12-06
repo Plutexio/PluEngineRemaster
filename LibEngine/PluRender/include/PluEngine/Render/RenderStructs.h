@@ -8,10 +8,12 @@
 #include "PluBase/PluUUID.h"
 #include "PluBase/Types.h"
 #include "PluEngine/Core.h"
+#include "PluEngine/Gameplay/Components/CameraComponent.h"
 #include "RenderStructs.generated.h"
 
 namespace Plu
 {
+    struct CameraView;
     class RenderTarget;
     using GPUMeshHandle = PluUUIDType;
 
@@ -31,8 +33,7 @@ namespace Plu
         REFLECTION_BODY_RENDERVIEW()
 
         TUsePointer<RenderTarget> Target;
-        Matrix4 View;
-        Matrix4 Projection;
+        CameraView View;
 
         DynamicArray<Matrix4> Instances;
         DynamicArray<RenderItem> OpaqueItems;
