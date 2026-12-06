@@ -15,7 +15,6 @@ namespace Plu
 {
     class VertexBuffer;
     class IndexBuffer;
-    class Framebuffer;
     class VulkanImGuiRendererBackend;
     class VulkanShader;
     class TextureView;
@@ -50,7 +49,6 @@ namespace Plu
         std::atomic_bool mIsReadyToRender = false;
         UInt32 mCurrentFrame = 0;
 
-        VkRenderPass mRenderPass = nullptr;
         VkDescriptorSetLayout mDescriptorSetLayout = nullptr;
         VkDescriptorSet mDescriptorSet = nullptr;
 
@@ -78,10 +76,8 @@ namespace Plu
         void CreateSurface(TUsePointer<IWindow> window);
         void CreateSwapchain(TUsePointer<IWindow> window);
         void CreateSwapchainImageViews(TUsePointer<IWindow> window);
-        void CreateSwapchainFramebuffers(TUsePointer<IWindow> window);
         void CreateSemaphores(TUsePointer<IWindow> window);
 
-        void CreateRenderPass();
         void CreatePipelineLayout();
         void CreatePipeline(bool lockMutex = true);
 

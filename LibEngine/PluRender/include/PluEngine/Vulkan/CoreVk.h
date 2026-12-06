@@ -33,8 +33,8 @@ namespace Plu
         VkSurfaceKHR Surface;
         VkSwapchainKHR Swapchain;
         VkExtent2D Extent;
+        DynamicArray<VkImage> Images;
         DynamicArray<TUsePointer<TextureView>> Views;
-        DynamicArray<TUsePointer<Framebuffer>> Framebuffers;
         StaticArray<VkSemaphore, FramesInFlight> ImageAvailableSemaphores;
         DynamicArray<VkSemaphore> RenderFinishedSemaphores;
     };

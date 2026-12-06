@@ -37,6 +37,8 @@ namespace Plu
 	PLU_STRUCT()
 	struct PLUGAMEPLAY_API CameraView
 	{
+		REFLECTION_BODY_CAMERAVIEW()
+
 		CameraOptions Options;
 		Matrix4 View = Matrix4(1.0f);
 		Matrix4 Projection = Matrix4(1.0f);

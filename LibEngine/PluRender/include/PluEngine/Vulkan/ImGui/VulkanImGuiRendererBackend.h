@@ -13,7 +13,7 @@ namespace Plu
     {
     private:
         PluVkContext* mContext = nullptr;
-        VkRenderPass mRenderPass = VK_NULL_HANDLE;
+        VkFormat mFormat;
         VkDescriptorPool mSharedDescriptorPool = VK_NULL_HANDLE;
         UInt32 mContextsCreatedThisSession = 0;
         HashMap<UInt32, ImGuiContext*> mContextsWithUndrawnData;
@@ -22,7 +22,7 @@ namespace Plu
     public:
         static constexpr UInt32 kMaxImGuiContextsPerSession = 1024;
 
-        VulkanImGuiRendererBackend(PluVkContext* context, VkRenderPass renderPass);
+        VulkanImGuiRendererBackend(PluVkContext* context, VkFormat format);
         ~VulkanImGuiRendererBackend() override;
 
         bool InitForWindow(const TUsePointer<IWindow>& window) override;

@@ -23,8 +23,8 @@ namespace
     }
 }
 
-Plu::VulkanImGuiRendererBackend::VulkanImGuiRendererBackend(PluVkContext* context, VkRenderPass renderPass)
-    : mContext(context), mRenderPass(renderPass)
+Plu::VulkanImGuiRendererBackend::VulkanImGuiRendererBackend(PluVkContext* context, VkFormat format)
+    : mContext(context), mFormat(format)
 {
     CreateSharedDescriptorPool();
 }
@@ -74,7 +74,10 @@ bool Plu::VulkanImGuiRendererBackend::InitForWindow(const TUsePointer<IWindow>& 
     initInfo.DescriptorPool = mSharedDescriptorPool;
     initInfo.MinImageCount = kMinSwapchainImagesRequiredByImGui;
     initInfo.ImageCount = FramesInFlight;
-    initInfo.PipelineInfoMain.RenderPass = mRenderPass;
+    initInfo.UseDynamicRendering = true;
+    initInfo.PipelineInfoMain.PipelineRenderingCreateInfo.sType = VK_STRUCTURE_TYPE_PIPELINE_RENDERING_CREATE_INFO_KHR;
+    initInfo.PipelineInfoMain.PipelineRenderingCreateInfo.colorAttachmentCount = 1;
+    initInfo.PipelineInfoMain.PipelineRenderingCreateInfo.pColorAttachmentFormats = &mFormat;
     initInfo.CheckVkResultFn = LogImGuiVulkanError;
 
     if (!ImGui_ImplVulkan_Init(&initInfo)) return false;
