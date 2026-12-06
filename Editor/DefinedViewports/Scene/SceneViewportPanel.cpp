@@ -17,6 +17,7 @@
 #include "PluEngine/Gameplay/InputManager.h"
 #include "PluEngine/Gameplay/Scenes/SceneManager.h"
 #include "PluEngine/Gameplay/Scenes/SceneWorld.h"
+#include "PluEngine/Gameplay/Scenes/ScenesManager.h"
 #include "PluEngine/Physics/JoltIntializer.h"
 #include "PluEngine/Physics/PhysicsWorld.h"
 #include "PluEngine/Platform/Window.h"
@@ -46,6 +47,7 @@ void Plu::SceneViewportPanel::OnUpdate(float deltaTime)
 		if (scene)
 		{
 			if (!gApplicationInfo->AppScenesManager->IsInPIE()) JoltPhysics::GetPhysicsWorldBySceneHandle(gApplicationInfo->AppScenesManager->GetBaseSceneWorld()->GetObjectHandle())->OnUpdate(deltaTime, false);
+			gApplicationInfo->AppScenesManager->RequestSceneRender(gApplicationInfo->AppScenesManager->GetCurrentWorld());
 
 			ImVec2 viewportPos  = ImGui::GetCursorScreenPos();
 			ImVec2 viewportSize = ImGui::GetContentRegionAvail();

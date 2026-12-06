@@ -42,7 +42,9 @@ namespace Plu
 		CameraOptions Options;
 		Matrix4 View = Matrix4(1.0f);
 		Matrix4 Projection = Matrix4(1.0f);
-		IVec2 Size;
+		PluUUIDType RenderTargetUUID = 0;//Optional
+
+		void CalculateProjectionMatrix(IVec2 size);
 	};
 
 	PLU_INTERFACE()
@@ -53,7 +55,8 @@ namespace Plu
 		virtual CameraOptions* GetCameraOptions() = 0;
 		virtual Vec3 GetCameraLocation() = 0;
 		virtual Vec3 GetCameraRotation() = 0;
-		CameraView GetCameraView(IVec2 size);
+		CameraView GetCameraView();
+		virtual TUsePointer<SceneWorld> GetCameraWorld() = 0;
 	};
 
 	PLU_CLASS(PyExport)
@@ -74,6 +77,7 @@ namespace Plu
 		Vec3 GetCameraLocation() override;
 		CameraOptions *GetCameraOptions() override;
 		Vec3 GetCameraRotation() override;
+		TUsePointer<SceneWorld> GetCameraWorld() override;
 	};
 }
 

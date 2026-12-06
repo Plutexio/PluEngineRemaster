@@ -13,6 +13,7 @@
 
 namespace Plu
 {
+    class SceneRenderer;
     struct RenderTargetInfo;
     struct SkeletalMesh;
     struct StaticMesh;
@@ -33,8 +34,8 @@ namespace Plu
         REFLECTION_BODY_GRAPHICSAPICONTROLLER()
     protected:
         ApplicationInfo* mAppInfo = nullptr;
-
-        void RenderScenes() const;
+        TUsePointer<SceneRenderer> mSceneRenderer;
+        void FinishedRenderScenes();
     public:
         GraphicsApiController() = default;
         ~GraphicsApiController() override = default;
@@ -59,7 +60,7 @@ namespace Plu
 
         virtual TOwningPointer<IImGuiRendererBackend> CreateImGuiRendererBackend() = 0;
 
-        virtual void Init() = 0;
+        virtual void Init(TUsePointer<SceneRenderer> sceneRenderer) = 0;
         virtual void OnUpdate(float deltaTime) = 0;
         virtual void Shutdown() = 0;
     };

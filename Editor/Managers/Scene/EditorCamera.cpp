@@ -10,6 +10,7 @@
 #include "PluEngine/Application.h"
 #include "PluEngine/PluUtils.h"
 #include "PluEngine/Gameplay/InputManager.h"
+#include "PluEngine/Gameplay/Scenes/SceneManager.h"
 #include "PluEngine/Platform/Window.h"
 
 extern Plu::EditorAppContext* gEditorAppContext;
@@ -94,4 +95,9 @@ Plu::CameraOptions * Plu::EditorSceneCamera::GetCameraOptions()
 Vec3 Plu::EditorSceneCamera::GetCameraRotation()
 {
 	return mRotation;
+}
+
+Plu::TUsePointer<Plu::SceneWorld> Plu::EditorSceneCamera::GetCameraWorld()
+{
+	return gApplicationInfo->AppScenesManager->GetCurrentWorld();
 }

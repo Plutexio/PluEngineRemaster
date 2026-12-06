@@ -106,7 +106,7 @@ void Plu::SceneRenderer::Init(ApplicationInfo *appInfo)
     });
 }
 
-void Plu::SceneRenderer::RenderScene(TUsePointer<SceneWorld> world, float deltaTime)
+void Plu::SceneRenderer::RenderScene(TUsePointer<SceneWorld> world, DynamicArray<CameraView>* views, float deltaTime)
 {
     RenderView* renderView = new RenderView();
 
@@ -123,11 +123,11 @@ void Plu::SceneRenderer::RenderScene(TUsePointer<SceneWorld> world, float deltaT
         renderItem.InstanceCount = 1;
         renderView->OpaqueItems.PushBack(renderItem);
     }
-    renderView->View = mAppInfo->Client->GetLocalPlayerByID(0)->FindController()->GetControlledPuppetCamera()->GetCameraView(
-        mAppInfo->AppWindow->GetSize()
-    );
 
-    mAppInfo->AppGraphicsApiController->RenderView(renderView);
+    for (CameraView view : *views) {
+        renderView->View = view;
+        mAppInfo->AppGraphicsApiController->RenderView(renderView);
+    }
     delete renderView;
 }
 

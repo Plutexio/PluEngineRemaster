@@ -9,11 +9,13 @@
 #include "PluEngine/Core.h"
 #include "PluEngine/Core/Objects/EngineObject.h"
 #include "SceneManager.generated.h"
+#include "PluBase/PluUUID.h"
 #include "PluEngine/PluTypes.h"
 #include "PluEngine/Core/Reflection/ClassPointer.h"
 
 namespace Plu
 {
+    struct CameraView;
     class IModifiableCamera;
     class GameObject;
     class WorldComponent;
@@ -82,9 +84,9 @@ namespace Plu
         UInt32 ReloadPythonComponents(DeserializationContext* dc, const TUsePointer<GameObject>& object, const DynamicArray<String>& componentClasses);
 #endif
 
+        std::map<TUsePointer<SceneWorld>, DynamicArray<CameraView>> mViewsToRender;
         friend class GraphicsApiController;
-        //Called from GraphicsAPIController
-        void RenderScenes();
+        void OnViewsRendered();
     public:
         SceneManager();
         virtual ~SceneManager() override;
@@ -96,6 +98,10 @@ namespace Plu
         //Getters
         String GetCurrentWorldName();
         TUsePointer<SceneWorld> GetCurrentWorld();
+
+        //Rendering
+        std::map<TUsePointer<SceneWorld>, DynamicArray<CameraView>>* GetViewsToRender();
+        void RequestCameraRender(ICamera* camera, PluUUIDType renderTargetUUID);
 
         //Utils
         void DisconnectFromWorld();

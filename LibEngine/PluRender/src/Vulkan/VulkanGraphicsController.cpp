@@ -14,6 +14,7 @@
 #include "PluEngine/Core/Objects/EngineObjectManager.h"
 #include "PluEngine/Gameplay/Scenes/SceneManager.h"
 #include "PluEngine/Platform/WindowsManager.h"
+#include "PluEngine/Render/SceneRenderer.h"
 #include "PluEngine/Render/Shaders/Shader.h"
 #include "PluEngine/Render/Shaders/ShaderManager.h"
 #include "PluEngine/ThreadPool/ThreadPool.h"
@@ -635,7 +636,8 @@ bool Plu::VulkanGraphicsController::IsMeshLoaded(TUsePointer<SkeletalMesh> skele
 
 void Plu::VulkanGraphicsController::RenderView(Plu::RenderView *renderView)
 {
-
+    renderView->View.RenderTargetUUID;
+    //TODO
 }
 
 void Plu::VulkanGraphicsController::HandleNewWindow(TUsePointer<IWindow> window)
@@ -679,8 +681,9 @@ void Plu::VulkanGraphicsController::RequestPipelineRebuild()
     mRebuildPipeline.store(true);
 }
 
-void Plu::VulkanGraphicsController::Init()
+void Plu::VulkanGraphicsController::Init(TUsePointer<SceneRenderer> sceneRenderer)
 {
+    mSceneRenderer = sceneRenderer;
     mAppInfo->AppWindowsManager->SubscribeToEvent("NewWindow", [this](void* data) {
         TUsePointer<IWindow>* window = static_cast<TUsePointer<IWindow> *>(data);
         HandleNewWindow(*window);
@@ -843,7 +846,11 @@ void Plu::VulkanGraphicsController::OnUpdate(float deltaTime)
         throw std::runtime_error("Begin Command Buffer!");
     }
 
-    RenderScenes();
+    std::map<TUsePointer<SceneWorld>, DynamicArray<CameraView> > *viewsToRender = mAppInfo->AppScenesManager->GetViewsToRender();
+    for (std::pair<const TUsePointer<SceneWorld>, DynamicArray<CameraView> > scene: *viewsToRender) {
+        mSceneRenderer->RenderScene(scene.first, &scene.second, deltaTime);
+    }
+    FinishedRenderScenes();
 
     UInt32* indicies = static_cast<UInt32 *>(malloc(sizeof(UInt32) * acquiredImages.Size()));
     VkSwapchainKHR* swapchains = static_cast<VkSwapchainKHR *>(malloc(sizeof(VkSwapchainKHR) * acquiredImages.Size()));

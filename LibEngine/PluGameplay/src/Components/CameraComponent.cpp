@@ -24,15 +24,18 @@ Matrix4 Plu::CameraOptions::GetProjectionMatrix(int width, int height) const
 	return Matrix4(1.0f);
 }
 
-Plu::CameraView Plu::ICamera::GetCameraView(IVec2 size)
+void Plu::CameraView::CalculateProjectionMatrix(IVec2 size)
+{
+	Projection = Options.GetProjectionMatrix(size.x, size.y);
+}
+
+Plu::CameraView Plu::ICamera::GetCameraView()
 {
 	CameraView view;
 	view.Options = *GetCameraOptions();
 	view.View = glm::inverse(
 		glm::translate(Matrix4(1.0f), GetCameraLocation()) *
 		glm::mat4_cast(glm::quat(glm::radians(GetCameraRotation()))));
-	view.Projection = GetCameraOptions()->GetProjectionMatrix(size.x, size.y);
-	view.Size = size;
 	return view;
 }
 
@@ -64,4 +67,9 @@ Plu::CameraOptions * Plu::CameraComponent::GetCameraOptions()
 Vec3 Plu::CameraComponent::GetCameraRotation()
 {
 	return GetWorldRotation();
+}
+
+Plu::TUsePointer<Plu::SceneWorld> Plu::CameraComponent::GetCameraWorld()
+{
+	return GetWorld();
 }

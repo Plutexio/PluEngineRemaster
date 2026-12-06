@@ -9,6 +9,7 @@
 
 namespace Plu
 {
+    struct CameraView;
     class WorldComponent;
     class StaticMeshComponent;
     class GameObjectComponent;
@@ -47,7 +48,7 @@ namespace Plu
         void RecalculateComponent(TUsePointer<WorldComponent> component);
 
         void Init(ApplicationInfo* appInfo);
-        void RenderScene(TUsePointer<SceneWorld> world, float deltaTime);
+        void RenderScene(TUsePointer<SceneWorld> world, DynamicArray<CameraView>* views, float deltaTime);
         void Shutdown();
     };
 }

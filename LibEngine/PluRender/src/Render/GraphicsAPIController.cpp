@@ -19,9 +19,8 @@ Plu::TOwningPointer<Plu::GraphicsApiController> Plu::GraphicsApiController::Crea
     return appInfo->AppObjectManager->GetObjectAsOwner<GraphicsApiController>(newController->GetObjectHandle());
 }
 
-void Plu::GraphicsApiController::RenderScenes() const
+void Plu::GraphicsApiController::FinishedRenderScenes()
 {
-    if (mAppInfo->AppScenesManager) {
-        mAppInfo->AppScenesManager->RenderScenes();
-    }
+    mAppInfo->AppScenesManager->OnViewsRendered();
 }
+

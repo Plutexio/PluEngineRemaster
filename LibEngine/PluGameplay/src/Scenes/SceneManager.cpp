@@ -8,6 +8,7 @@
 #include "PluEngine/Core/ApplicationInfo.h"
 #include "PluEngine/Timer.h"
 #include "PluEngine/Gameplay/Objects/Lights/DirectionalLight.h"
+#include "PluEngine/Gameplay/Components/CameraComponent.h"
 #include "PluEngine/Core/DiskManager.h"
 #include "PluEngine/Gameplay/Scenes/ScenesManager.h"
 #include "PluEngine/Core/Objects/EngineObjectManager.h"
@@ -180,6 +181,23 @@ Plu::TUsePointer<Plu::SceneWorld> Plu::SceneManager::GetCurrentWorld()
 #else
     return mActiveScene;
 #endif
+}
+
+std::map<Plu::TUsePointer<Plu::SceneWorld>, DynamicArray<Plu::CameraView>>* Plu::SceneManager::GetViewsToRender()
+{
+	return &mViewsToRender;
+}
+
+void Plu::SceneManager::RequestCameraRender(ICamera *camera, PluUUIDType renderTargetUUID)
+{
+	CameraView view = camera->GetCameraView();
+	view.RenderTargetUUID = renderTargetUUID;
+	mViewsToRender[camera->GetCameraWorld()].PushBack(view);
+}
+
+void Plu::SceneManager::OnViewsRendered()
+{
+	mViewsToRender.clear();
 }
 
 void Plu::SceneManager::DisconnectFromWorld()
@@ -872,10 +890,6 @@ UInt32 Plu::SceneManager::ReloadPythonComponents(DeserializationContext* dc, con
 		}
 	}
 	return recreated;
-}
-
-void Plu::SceneManager::RenderScenes()
-{
 }
 
 void Plu::SceneManager::ReloadPythonInstances(const DynamicArray<String>& typeNames)

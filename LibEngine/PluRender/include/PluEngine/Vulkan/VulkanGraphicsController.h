@@ -128,7 +128,7 @@ namespace Plu
 
         void RequestPipelineRebuild();
 
-        void Init() override;
+        void Init(TUsePointer<SceneRenderer> sceneRenderer) override;
         void OnUpdate(float deltaTime) override;
         void Shutdown() override;
     };
