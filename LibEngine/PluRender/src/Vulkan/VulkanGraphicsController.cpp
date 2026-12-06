@@ -405,7 +405,6 @@ void Plu::VulkanGraphicsController::CreatePipeline(bool lockMutex)
     pipelineCreateInfo.pColorBlendState = &colorBlendingCreateInfo;
     pipelineCreateInfo.pDynamicState = &dynamicStateCreateInfo;
     pipelineCreateInfo.layout = mPluVkContext.PipelineLayout;
-    pipelineCreateInfo.subpass = 0;
 
     pipelineCreateInfo.pNext = &renderingCreateInfo;
     pipelineCreateInfo.renderPass = VK_NULL_HANDLE;
@@ -721,9 +720,9 @@ void Plu::VulkanGraphicsController::RenderWindow(UInt32 window, UInt32 imageIdx)
     colorAttachmentBarrier.srcStageMask = VK_PIPELINE_STAGE_2_COLOR_ATTACHMENT_OUTPUT_BIT;
     colorAttachmentBarrier.srcAccessMask = 0;
     colorAttachmentBarrier.dstStageMask = VK_PIPELINE_STAGE_2_COLOR_ATTACHMENT_OUTPUT_BIT;
-    colorAttachmentBarrier.dstAccessMask = VK_ACCESS_COLOR_ATTACHMENT_WRITE_BIT;
+    colorAttachmentBarrier.dstAccessMask = VK_ACCESS_2_COLOR_ATTACHMENT_WRITE_BIT;
     colorAttachmentBarrier.oldLayout = VK_IMAGE_LAYOUT_UNDEFINED;
-    colorAttachmentBarrier.newLayout = VK_IMAGE_LAYOUT_ATTACHMENT_OPTIMAL;
+    colorAttachmentBarrier.newLayout = VK_IMAGE_LAYOUT_COLOR_ATTACHMENT_OPTIMAL;
     colorAttachmentBarrier.image = mPluVkContext.WindowContexts[window].Images[imageIdx];
     colorAttachmentBarrier.subresourceRange = {.aspectMask = VK_IMAGE_ASPECT_COLOR_BIT, .levelCount = 1, .layerCount = 1 };
     StaticArray<VkImageMemoryBarrier2, 1> outputBarriers{
@@ -780,10 +779,10 @@ void Plu::VulkanGraphicsController::RenderWindow(UInt32 window, UInt32 imageIdx)
     VkImageMemoryBarrier2 barrierPresent{};
     barrierPresent.sType = VK_STRUCTURE_TYPE_IMAGE_MEMORY_BARRIER_2;
     barrierPresent.srcStageMask = VK_PIPELINE_STAGE_2_COLOR_ATTACHMENT_OUTPUT_BIT;
-    barrierPresent.srcAccessMask = VK_ACCESS_COLOR_ATTACHMENT_WRITE_BIT;
-    barrierPresent.dstStageMask = VK_PIPELINE_STAGE_2_COLOR_ATTACHMENT_OUTPUT_BIT;
+    barrierPresent.srcAccessMask = VK_ACCESS_2_COLOR_ATTACHMENT_WRITE_BIT;
+    barrierPresent.dstStageMask = VK_PIPELINE_STAGE_2_BOTTOM_OF_PIPE_BIT;
     barrierPresent.dstAccessMask = 0;
-    barrierPresent.oldLayout = VK_IMAGE_LAYOUT_ATTACHMENT_OPTIMAL;
+    barrierPresent.oldLayout = VK_IMAGE_LAYOUT_COLOR_ATTACHMENT_OPTIMAL;
     barrierPresent.newLayout = VK_IMAGE_LAYOUT_PRESENT_SRC_KHR;
     barrierPresent.image = mPluVkContext.WindowContexts[window].Images[imageIdx];
     barrierPresent.subresourceRange = {.aspectMask = VK_IMAGE_ASPECT_COLOR_BIT, .levelCount = 1, .layerCount = 1 };

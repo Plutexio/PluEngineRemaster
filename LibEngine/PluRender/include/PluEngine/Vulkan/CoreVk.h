@@ -18,7 +18,6 @@ import vulkan_hpp
 
 namespace Plu
 {
-    class Framebuffer;
     class TextureView;
     static constexpr UInt32 FramesInFlight = 2;
 
