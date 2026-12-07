@@ -40,7 +40,7 @@ namespace Plu
         GraphicsApiController() = default;
         ~GraphicsApiController() override = default;
 
-        static TOwningPointer<GraphicsApiController> CreateApiController(TClassPointer<GraphicsApiController> controllerClass, ApplicationInfo *appInfo);
+        static TOwningPointer<GraphicsApiController> CreateApiController(const TClassPointer<GraphicsApiController> &controllerClass, ApplicationInfo *appInfo, const TUsePointer<SceneRenderer> &sceneRenderer);
 
         virtual bool IsReadyToRender() = 0;
         virtual String APIShaderLangName() = 0;

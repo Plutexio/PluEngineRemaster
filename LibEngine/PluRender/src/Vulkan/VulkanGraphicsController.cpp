@@ -846,7 +846,7 @@ void Plu::VulkanGraphicsController::OnUpdate(float deltaTime)
         throw std::runtime_error("Begin Command Buffer!");
     }
 
-    std::map<TUsePointer<SceneWorld>, DynamicArray<CameraView> > *viewsToRender = mAppInfo->AppScenesManager->GetViewsToRender();
+    HashMap<TUsePointer<SceneWorld>, DynamicArray<CameraView> > *viewsToRender = mAppInfo->AppScenesManager->GetViewsToRender();
     for (std::pair<const TUsePointer<SceneWorld>, DynamicArray<CameraView> > scene: *viewsToRender) {
         mSceneRenderer->RenderScene(scene.first, &scene.second, deltaTime);
     }

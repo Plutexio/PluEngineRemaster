@@ -112,9 +112,11 @@ namespace Plu
             return;
         }
 
+        mSceneRenderer = mObjectManager->CreateObject(SceneRenderer::GetStaticClass());
+        mSceneRenderer->Init(&mApplicationInfo);
         //I think its safe to Initialize Graphics here
         try {
-            mApplicationInfo.AppGraphicsApiController = GraphicsApiController::CreateApiController(VulkanGraphicsController::GetStaticClass(), &mApplicationInfo);
+            mApplicationInfo.AppGraphicsApiController = GraphicsApiController::CreateApiController(VulkanGraphicsController::GetStaticClass(), &mApplicationInfo, mSceneRenderer);
         } catch (std::exception& e) {
             PLU_CORE_CRITICAL("Error during Graphics API Controller creation! {}", e.what());
             ShutdownEnter();
@@ -131,8 +133,6 @@ namespace Plu
         //Here we are waiting for Graphics API to initialize so we have some time to do other stuff
         JoltPhysics::Init(&mApplicationInfo);
         mApplicationInfo.AppScenesManager->Initialize(&mApplicationInfo);
-        mSceneRenderer = mObjectManager->CreateObject(SceneRenderer::GetStaticClass());
-        mSceneRenderer->Init(&mApplicationInfo);
 
         const std::optional<double> profilerExportAfter = PresentArgument<double>(mArgumentParser, "--profiler-export-after");
         const std::optional<std::string> profilerExportPathArg = PresentArgument<std::string>(mArgumentParser, "--profiler-export-path");
