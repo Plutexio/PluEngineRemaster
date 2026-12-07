@@ -643,7 +643,7 @@ no-ops; `EmplaceBack`, which owes the caller a reference, aborts).
 
 ---
 
-## Hashers (PluSTL) — `PluSTL/Hashers/Default.h`, `Hashers/String.h` (`namespace Plu`)
+## Hashers (PluSTL) — `PluSTL/Hashers/Default.h`, `Hashers/String.h`, `Hashers/Pointers.h` (`namespace Plu`)
 
 `DefaultHash<T>` is the default `THasher` for `HashMap`, `HashSet` and their concurrent
 counterparts. It handles directly:
@@ -654,6 +654,7 @@ counterparts. It handles directly:
 | enumy | Through the underlying integral type. |
 | `float` / `double` | Bits, **after canonicalizing**: `-0.0` hashes as `+0.0` (they compare equal) and every NaN hashes alike. |
 | `T*` | The address. |
+| `TUsePointer<T>` | The address of the control block, not of the object — `Hashers/Pointers.h`, pulled in by `TUsePointer.h`. Never throws and stays the same after the object dies, so an expired key keeps its bucket; copies and `Derived`/`Base` views of one object hash alike. `TUsePointer::operator==` compares the same thing, so lookups never throw either. |
 | `std::pair<A, B>` | `DefaultHash<A>` of `first`, then `HashCombine` with `DefaultHash<B>` of `second` — both members need a `DefaultHash`, nests (`pair<String, EngineObjectHandle>`, `pair<pair<…>, …>`). Order matters. Without it a pair key would not compile: `std::pair` is never trivially copyable. |
 | `Vec2/3/4`, `IVec2/3/4`, `UVec2/3/4`, `Quaternion`, `Matrix4` (any `glm::vec` / `glm::qua` / `glm::mat`) | Component by component through `DefaultHash<T>` + `HashCombine` — `PluBase/GlmHash.h`, pulled in by `PluBase/Types.h` (and so by `PluTypes.h`). Order matters, so `(1,2,3)` and `(3,2,1)` differ. |
 | `String` / `StringW` (`BasicString`), `Path` / `PathW` (`BasicPath`) | FNV-1a over the characters, so two equal strings hash equally regardless of SSO vs heap. |
