@@ -14,7 +14,6 @@
 namespace Plu
 {
     struct CameraView;
-    class RenderTarget;
     using GPUMeshHandle = PluUUIDType;
 
     PLU_STRUCT()
@@ -32,7 +31,7 @@ namespace Plu
     {
         REFLECTION_BODY_RENDERVIEW()
 
-        TUsePointer<RenderTarget> Target;
+        PluUUIDType TargetID;
         CameraView View;
 
         DynamicArray<Matrix4> Instances;

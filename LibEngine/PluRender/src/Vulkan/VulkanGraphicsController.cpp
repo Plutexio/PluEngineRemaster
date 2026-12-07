@@ -615,12 +615,14 @@ void Plu::VulkanGraphicsController::LoadMesh(TUsePointer<SkeletalMesh> skeletalM
     PLU_DEBUGBREAK();
 }
 
-Plu::TUsePointer<Plu::RenderTarget> Plu::VulkanGraphicsController::CreateRenderTarget(
+Plu::PluUUIDType Plu::VulkanGraphicsController::CreateRenderTarget(
     RenderTargetInfo *renderTargetInfo)
 {
+    PluUUIDType id = mCurrentRenderTargetID.fetch_add(1, std::memory_order_acq_rel);
+    //TODO images and their view
 }
 
-ImTextureID Plu::VulkanGraphicsController::GetImGuiTexture(TUsePointer<RenderTarget> renderTarget)
+ImTextureID Plu::VulkanGraphicsController::GetImGuiTexture(PluUUIDType renderTarget)
 {
 }
 

@@ -13,6 +13,7 @@
 
 namespace Plu
 {
+    class TextureImage;
     class VertexBuffer;
     class IndexBuffer;
     class VulkanImGuiRendererBackend;
@@ -60,9 +61,13 @@ namespace Plu
         TUsePointer<VulkanImGuiRendererBackend> mImGuiRendererBackend;
 
 
-        ConcurrentHashSet<UInt64> mMeshesInLoading;
-        ConcurrentHashMap<UInt64, std::pair<TOwningPointer<IndexBuffer>, TOwningPointer<VertexBuffer>>> mMeshesBuffers;
+        ConcurrentHashSet<PluUUIDType> mMeshesInLoading;
+        ConcurrentHashMap<PluUUIDType, std::pair<TOwningPointer<IndexBuffer>, TOwningPointer<VertexBuffer>>> mMeshesBuffers;
 
+        //Render Targets
+        ConcurrentHashMap<PluUUIDType, TUsePointer<TextureView>> mTargetsViews;
+        ConcurrentHashMap<PluUUIDType, TUsePointer<TextureImage>> mTargetsImages;
+        std::atomic<PluUUIDType> mCurrentRenderTargetID;
 
         //When any modifications to Pipelines or Shaders happen
         std::mutex mPipelineShaderMutex;
@@ -113,8 +118,8 @@ namespace Plu
         void LoadMesh(TUsePointer<StaticMesh> staticMesh) override;
 
         void LoadMesh(TUsePointer<SkeletalMesh> skeletalMesh) override;
-        TUsePointer<RenderTarget> CreateRenderTarget(RenderTargetInfo *renderTargetInfo) override;
-        ImTextureID GetImGuiTexture(TUsePointer<RenderTarget> renderTarget) override;
+        PluUUIDType CreateRenderTarget(RenderTargetInfo *renderTargetInfo) override;
+        ImTextureID GetImGuiTexture(PluUUIDType renderTarget) override;
 
         bool IsMeshLoaded(TUsePointer<StaticMesh> staticMesh) override;
         bool IsMeshLoaded(TUsePointer<SkeletalMesh> skeletalMesh) override;

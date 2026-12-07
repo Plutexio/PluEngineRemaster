@@ -27,15 +27,6 @@ namespace Plu
         int Width;
         int Height;
     };
-
-    PLU_CLASS()
-    class PLURENDER_API RenderTarget : public EngineObject
-    {
-        REFLECTION_BODY_RENDERTARGET()
-    public:
-        RenderTarget();
-        ~RenderTarget();
-    };
 }
 
 #endif //PLUENGINE_RENDERTARGET_H
