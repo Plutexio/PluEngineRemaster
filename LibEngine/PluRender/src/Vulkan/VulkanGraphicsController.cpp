@@ -615,11 +615,27 @@ void Plu::VulkanGraphicsController::LoadMesh(TUsePointer<SkeletalMesh> skeletalM
     PLU_DEBUGBREAK();
 }
 
-Plu::PluUUIDType Plu::VulkanGraphicsController::CreateRenderTarget(
+Plu::PluUUID Plu::VulkanGraphicsController::CreateRenderTarget(
     RenderTargetInfo *renderTargetInfo)
 {
     PluUUIDType id = mCurrentRenderTargetID.fetch_add(1, std::memory_order_acq_rel);
-    //TODO images and their view
+    PluUUID uuid(id);
+    ThreadObjectCreationContext ctx(GetMainThreadId());
+    ThreadCreationLock lock(ctx);
+    TUsePointer<TextureImage> image = mAppInfo->AppObjectManager->CreateObjectForThread<TextureImage>(lock,
+        nullptr,
+        SwapchainImageFormat,
+        VK_IMAGE_TILING_OPTIMAL,
+        VK_IMAGE_USAGE_COLOR_ATTACHMENT_BIT,
+        &mPluVkContext
+    );
+    TUsePointer<TextureView> imageView = mAppInfo->AppObjectManager->CreateObjectForThread<TextureView>(lock,
+        image.GetRaw(),
+        &mPluVkContext
+    );
+    mTargetsImages.Insert(uuid, image);
+    mTargetsViews.Insert(uuid, imageView);
+    return uuid;
 }
 
 ImTextureID Plu::VulkanGraphicsController::GetImGuiTexture(PluUUIDType renderTarget)

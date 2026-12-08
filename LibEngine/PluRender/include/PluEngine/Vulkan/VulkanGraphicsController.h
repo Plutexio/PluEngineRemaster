@@ -118,7 +118,8 @@ namespace Plu
         void LoadMesh(TUsePointer<StaticMesh> staticMesh) override;
 
         void LoadMesh(TUsePointer<SkeletalMesh> skeletalMesh) override;
-        PluUUIDType CreateRenderTarget(RenderTargetInfo *renderTargetInfo) override;
+
+        PluUUID CreateRenderTarget(RenderTargetInfo *renderTargetInfo) override;
         ImTextureID GetImGuiTexture(PluUUIDType renderTarget) override;
 
         bool IsMeshLoaded(TUsePointer<StaticMesh> staticMesh) override;

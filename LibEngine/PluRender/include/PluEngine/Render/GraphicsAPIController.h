@@ -10,6 +10,7 @@
 #include "PluEngine/Render/ImGui/ImGuiRendererBackend.h"
 #include "GraphicsAPIController.generated.h"
 #include "RenderStructs.h"
+#include "PluBase/PluUUID.h"
 
 namespace Plu
 {
@@ -48,7 +49,7 @@ namespace Plu
         virtual void LoadShader(TUsePointer<Shader> shader) = 0;
         virtual void LoadMesh(TUsePointer<StaticMesh> staticMesh) = 0;
         virtual void LoadMesh(TUsePointer<SkeletalMesh> skeletalMesh) = 0;
-        virtual PluUUIDType CreateRenderTarget(RenderTargetInfo* renderTargetInfo) = 0;
+        virtual PluUUID CreateRenderTarget(RenderTargetInfo *renderTargetInfo) = 0;
         virtual ImTextureID GetImGuiTexture(PluUUIDType renderTarget) = 0;
         virtual bool IsMeshLoaded(TUsePointer<StaticMesh> staticMesh) = 0;
         virtual bool IsMeshLoaded(TUsePointer<SkeletalMesh> skeletalMesh) = 0;

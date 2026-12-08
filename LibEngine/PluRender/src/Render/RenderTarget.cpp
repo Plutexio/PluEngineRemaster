@@ -3,7 +3,3 @@
 //
 
 #include "PluEngine/Render/RenderTarget.h"
-
-Plu::RenderTarget::RenderTarget() = default;
-
-Plu::RenderTarget::~RenderTarget() = default;
