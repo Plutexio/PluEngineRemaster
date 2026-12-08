@@ -79,3 +79,20 @@ void Plu::CopyBufferToImage(Buffer<UInt8> *buffer, TextureImage *image, PluVkCon
 
     EndSingleTimeCommands(context, commandBuffer);
 }
+
+void Plu::TransitionImageLayoutInFrame(VkCommandBuffer cmd, VkImage img, VkImageLayout oldL, VkImageLayout newL,
+    VkPipelineStageFlags2 srcStage, VkAccessFlags2 srcAccess, VkPipelineStageFlags2 dstStage,
+    VkAccessFlags2 dstAccess)
+{
+    VkImageMemoryBarrier2 b{VK_STRUCTURE_TYPE_IMAGE_MEMORY_BARRIER_2};
+    b.srcStageMask  = srcStage;  b.srcAccessMask = srcAccess;
+    b.dstStageMask  = dstStage;  b.dstAccessMask = dstAccess;
+    b.oldLayout     = oldL;      b.newLayout     = newL;
+    b.image         = img;
+    b.subresourceRange = {VK_IMAGE_ASPECT_COLOR_BIT, 0, 1, 0, 1};
+
+    VkDependencyInfo dep{VK_STRUCTURE_TYPE_DEPENDENCY_INFO};
+    dep.imageMemoryBarrierCount = 1;
+    dep.pImageMemoryBarriers    = &b;
+    vkCmdPipelineBarrier2(cmd, &dep);
+}
