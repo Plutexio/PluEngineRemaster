@@ -18,7 +18,7 @@ namespace Plu
 	};
 
 	PLU_STRUCT(PyExport)
-	struct PLURENDER_API CameraOptions
+	struct PLUGAMEPLAY_API CameraOptions
 	{
 		REFLECTION_BODY_CAMERAOPTIONS()
 
@@ -30,16 +30,33 @@ namespace Plu
 
 		PLU_PROPERTY(PyExport)
 		float FieldOfView = 45;
+
+		[[nodiscard]] Matrix4 GetProjectionMatrix(int width, int height) const;
+	};
+
+	PLU_STRUCT()
+	struct PLUGAMEPLAY_API CameraView
+	{
+		REFLECTION_BODY_CAMERAVIEW()
+
+		CameraOptions Options;
+		Matrix4 View = Matrix4(1.0f);
+		Matrix4 Projection = Matrix4(1.0f);
+		PluUUIDType RenderTargetUUID = 0;//Optional
+
+		void CalculateProjectionMatrix(IVec2 size);
 	};
 
 	PLU_INTERFACE()
-	class ICamera
+	class PLUGAMEPLAY_API ICamera
 	{
 	public:
 		virtual ~ICamera() = default;
 		virtual CameraOptions* GetCameraOptions() = 0;
 		virtual Vec3 GetCameraLocation() = 0;
 		virtual Vec3 GetCameraRotation() = 0;
+		CameraView GetCameraView();
+		virtual TUsePointer<SceneWorld> GetCameraWorld() = 0;
 	};
 
 	PLU_CLASS(PyExport)
@@ -60,6 +77,7 @@ namespace Plu
 		Vec3 GetCameraLocation() override;
 		CameraOptions *GetCameraOptions() override;
 		Vec3 GetCameraRotation() override;
+		TUsePointer<SceneWorld> GetCameraWorld() override;
 	};
 }
 

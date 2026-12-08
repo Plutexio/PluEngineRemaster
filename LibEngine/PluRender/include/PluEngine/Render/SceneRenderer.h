@@ -9,6 +9,8 @@
 
 namespace Plu
 {
+    struct CameraView;
+    class WorldComponent;
     class StaticMeshComponent;
     class GameObjectComponent;
     class SceneWorld;
@@ -28,10 +30,10 @@ namespace Plu
 
         struct SceneRenderInfo
         {
-            //State of the Scene
-            HashMap<UInt64, TUsePointer<StaticMeshComponent>> StaticMeshComponents;
+            HashMap<UInt64, std::tuple<Int32, Int32, Int32>> mObjectScRtLcEvents;
+            HashMap<UInt64, TUsePointer<StaticMeshComponent>> mStaticMeshComponents;
         };
-        HashMap<EngineObjectHandle, SceneRenderInfo*> mSceneRenderInfos;
+        HashMap<EngineObjectHandle, SceneRenderInfo> mSceneRenderInfos;
 
         struct SceneEvents
         {
@@ -43,8 +45,10 @@ namespace Plu
         SceneRenderer();
         ~SceneRenderer() override;
 
+        void RecalculateComponent(TUsePointer<WorldComponent> component);
+
         void Init(ApplicationInfo* appInfo);
-        void RenderScene(TUsePointer<SceneWorld> world, float deltaTime);
+        void RenderScene(TUsePointer<SceneWorld> world, DynamicArray<CameraView>* views, float deltaTime);
         void Shutdown();
     };
 }

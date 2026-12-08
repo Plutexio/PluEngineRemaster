@@ -13,7 +13,9 @@
 
 namespace Plu
 {
-    class Framebuffer;
+    class TextureImage;
+    class VertexBuffer;
+    class IndexBuffer;
     class VulkanImGuiRendererBackend;
     class VulkanShader;
     class TextureView;
@@ -48,7 +50,6 @@ namespace Plu
         std::atomic_bool mIsReadyToRender = false;
         UInt32 mCurrentFrame = 0;
 
-        VkRenderPass mRenderPass = nullptr;
         VkDescriptorSetLayout mDescriptorSetLayout = nullptr;
         VkDescriptorSet mDescriptorSet = nullptr;
 
@@ -58,6 +59,15 @@ namespace Plu
         std::atomic_bool mRebuildPipeline = false;
 
         TUsePointer<VulkanImGuiRendererBackend> mImGuiRendererBackend;
+
+
+        ConcurrentHashSet<PluUUIDType> mMeshesInLoading;
+        ConcurrentHashMap<PluUUIDType, std::pair<TOwningPointer<IndexBuffer>, TOwningPointer<VertexBuffer>>> mMeshesBuffers;
+
+        //Render Targets
+        ConcurrentHashMap<PluUUIDType, TUsePointer<TextureView>> mTargetsViews;
+        ConcurrentHashMap<PluUUIDType, TUsePointer<TextureImage>> mTargetsImages;
+        std::atomic<PluUUIDType> mCurrentRenderTargetID;
 
         //When any modifications to Pipelines or Shaders happen
         std::mutex mPipelineShaderMutex;
@@ -71,10 +81,8 @@ namespace Plu
         void CreateSurface(TUsePointer<IWindow> window);
         void CreateSwapchain(TUsePointer<IWindow> window);
         void CreateSwapchainImageViews(TUsePointer<IWindow> window);
-        void CreateSwapchainFramebuffers(TUsePointer<IWindow> window);
         void CreateSemaphores(TUsePointer<IWindow> window);
 
-        void CreateRenderPass();
         void CreatePipelineLayout();
         void CreatePipeline(bool lockMutex = true);
 
@@ -106,15 +114,26 @@ namespace Plu
         String APIShaderLangName() override;
 
         void LoadShader(TUsePointer<Shader> shader) override;
-        void HandleNewWindow(TUsePointer<IWindow> window) override;
 
+        void LoadMesh(TUsePointer<StaticMesh> staticMesh) override;
+
+        void LoadMesh(TUsePointer<SkeletalMesh> skeletalMesh) override;
+        PluUUIDType CreateRenderTarget(RenderTargetInfo *renderTargetInfo) override;
+        ImTextureID GetImGuiTexture(PluUUIDType renderTarget) override;
+
+        bool IsMeshLoaded(TUsePointer<StaticMesh> staticMesh) override;
+        bool IsMeshLoaded(TUsePointer<SkeletalMesh> skeletalMesh) override;
+
+        void RenderView(Plu::RenderView *renderView) override;
+
+        void HandleNewWindow(TUsePointer<IWindow> window) override;
         void HandleWindowResize(TUsePointer<IWindow> window) override;
 
         TOwningPointer<IImGuiRendererBackend> CreateImGuiRendererBackend() override;
 
         void RequestPipelineRebuild();
 
-        void Init() override;
+        void Init(TUsePointer<SceneRenderer> sceneRenderer) override;
         void OnUpdate(float deltaTime) override;
         void Shutdown() override;
     };

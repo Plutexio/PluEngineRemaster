@@ -35,6 +35,7 @@ namespace Plu
 		Vec3 GetCameraLocation() override;
 		CameraOptions *GetCameraOptions() override;
 		Vec3 GetCameraRotation() override;
+		TUsePointer<SceneWorld> GetCameraWorld() override;
 	};
 }
 

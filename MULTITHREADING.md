@@ -527,6 +527,29 @@ Tests: `PluSTL/tests` (configure with the `PluDebugLinux-Tests` preset, or
 correctness suite plus a stress suite sized to `hardware_concurrency`. Any TSan report is a
 blocker, not a warning.
 
+### Vulkan queue and command pools
+
+The Vulkan renderer records and presents on the main thread, but GPU resources (mesh buffers in
+`VulkanGraphicsController::LoadMesh`, textures, shaders) are built on thread pool workers, and
+their uploads submit to the same `GraphicsQueue`. Vulkan requires external synchronization for
+`VkQueue` and `VkCommandPool`, so:
+
+- **One queue lock.** `PluVkContext::QueueMutex` guards every call that uses the queue: the frame's
+  `vkQueueSubmit` + `vkQueuePresentKHR` (one critical section), `EndSingleTimeCommands`' submit,
+  `ImGui_ImplVulkan_RenderDrawData` (it submits texture uploads itself) and `vkDeviceWaitIdle`
+  (go through `WaitDeviceIdle`). Hold it only around those calls — never while waiting on a fence.
+- **One command pool per thread.** `BeginSingleTimeCommands` takes its buffer from a `thread_local`
+  pool created lazily on the first call (with a fence used to wait for that thread's submissions).
+  The pools are registered in `PluVkContext::ThreadCommandPools` and destroyed by
+  `DestroyThreadCommandPools` at shutdown; the generation counter makes a thread build a fresh pool
+  if it submits after that. `PluVkContext::CommandPool` is left to the main thread's frame command
+  buffers.
+- **Waiting.** A single-time submission waits on its own fence, not `vkQueueWaitIdle`, so a worker
+  upload does not stall on (or stall) the frames in flight.
+- **Handing the result to main.** Build the wrappers under a `ThreadCreationLock`, `Release()` it,
+  then publish (see `LoadMesh`). The fence wait happens inside the constructors, so the GPU copy is
+  finished before main can see the buffers.
+
 ## Przepisy — „chcę zrobić X przy wątkach"
 
 ### GL z maina / panelu edytora (zapis, readback, kompilacja...)

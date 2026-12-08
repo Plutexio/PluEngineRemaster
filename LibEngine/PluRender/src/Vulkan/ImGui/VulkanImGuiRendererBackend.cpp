@@ -8,6 +8,7 @@
 #include "PluBase/Log.h"
 #include "PluEngine/Platform/Window.h"
 #include "PluEngine/Timer.h"
+#include "PluEngine/Vulkan/Utils/SingleTimCommands.h"
 
 namespace
 {
@@ -22,15 +23,15 @@ namespace
     }
 }
 
-Plu::VulkanImGuiRendererBackend::VulkanImGuiRendererBackend(PluVkContext* context, VkRenderPass renderPass)
-    : mContext(context), mRenderPass(renderPass)
+Plu::VulkanImGuiRendererBackend::VulkanImGuiRendererBackend(PluVkContext* context, VkFormat format)
+    : mContext(context), mFormat(format)
 {
     CreateSharedDescriptorPool();
 }
 
 Plu::VulkanImGuiRendererBackend::~VulkanImGuiRendererBackend()
 {
-    vkDeviceWaitIdle(mContext->LogicalDevice);
+    WaitDeviceIdle(mContext);
     vkDestroyDescriptorPool(mContext->LogicalDevice, mSharedDescriptorPool, nullptr);
 }
 
@@ -73,7 +74,10 @@ bool Plu::VulkanImGuiRendererBackend::InitForWindow(const TUsePointer<IWindow>& 
     initInfo.DescriptorPool = mSharedDescriptorPool;
     initInfo.MinImageCount = kMinSwapchainImagesRequiredByImGui;
     initInfo.ImageCount = FramesInFlight;
-    initInfo.PipelineInfoMain.RenderPass = mRenderPass;
+    initInfo.UseDynamicRendering = true;
+    initInfo.PipelineInfoMain.PipelineRenderingCreateInfo.sType = VK_STRUCTURE_TYPE_PIPELINE_RENDERING_CREATE_INFO_KHR;
+    initInfo.PipelineInfoMain.PipelineRenderingCreateInfo.colorAttachmentCount = 1;
+    initInfo.PipelineInfoMain.PipelineRenderingCreateInfo.pColorAttachmentFormats = &mFormat;
     initInfo.CheckVkResultFn = LogImGuiVulkanError;
 
     if (!ImGui_ImplVulkan_Init(&initInfo)) return false;
@@ -99,7 +103,7 @@ void Plu::VulkanImGuiRendererBackend::DiscardDrawData(UInt32 windowID)
 void Plu::VulkanImGuiRendererBackend::ShutdownForWindow(UInt32 windowID)
 {
     DiscardDrawData(windowID);
-    vkDeviceWaitIdle(mContext->LogicalDevice);
+    WaitDeviceIdle(mContext);
     ImGui_ImplVulkan_Shutdown();
 }
 
@@ -122,8 +126,11 @@ void Plu::VulkanImGuiRendererBackend::RecordWindow(UInt32 windowID, VkCommandBuf
     ImGuiContext* previousContext = ImGui::GetCurrentContext();
     ImGui::SetCurrentContext(*submittedContext);
     ImDrawData* drawData = ImGui::GetDrawData();
-    if (WillDestroyTextures(*drawData)) vkDeviceWaitIdle(mContext->LogicalDevice);
-    ImGui_ImplVulkan_RenderDrawData(drawData, commandBuffer);
+    {
+        std::lock_guard queueGuard(mContext->QueueMutex);
+        if (WillDestroyTextures(*drawData)) vkDeviceWaitIdle(mContext->LogicalDevice);
+        ImGui_ImplVulkan_RenderDrawData(drawData, commandBuffer);
+    }
     ImGui::SetCurrentContext(previousContext);
 
     DiscardDrawData(windowID);

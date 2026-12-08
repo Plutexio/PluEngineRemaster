@@ -68,13 +68,8 @@ namespace Plu
         ApplicationInfo* mApplicationInfo = nullptr;
         ImGuiContext* mImGuiContext = nullptr;
 
-        // Engine-side window id: a monotonic counter handed out by PlutexCreateWindow, unrelated to
-        // any platform id (SDL has its own id space — see SDLWindow::GetSDLWindowID). The main
-        // window is always 0, and everything above the platform layer addresses windows by this id.
         UInt32 mWindowID = 0;
 
-        // Friend class, not the member function: naming Application::DispatchWindowClose would
-        // need the complete type, and Application lives in the layer above this one.
         friend class Application;
         virtual void Close() = 0;
     public:
@@ -94,8 +89,8 @@ namespace Plu
 
         virtual int GetWidth() = 0;
         virtual int GetHeight() = 0;
+        IVec2 GetSize();
 
-        // Top-left corner of the window in desktop coordinates. Used to persist the editor layout.
         virtual IVec2 GetWindowPosition() = 0;
         virtual void SetWindowPosition(IVec2 position) = 0;
 
@@ -104,20 +99,14 @@ namespace Plu
         virtual bool IsWindowMinimized() = 0;
         virtual bool IsWindowMaximized() = 0;
 
-        // Przełącza tryb wyświetlania. `resolution` dotyczy tylko FullscreenType::Fullscreen —
-        // {0,0} oznacza natywną rozdzielczość pulpitu. Windowed przywraca zapamiętaną pozycję
-        // i rozmiar sprzed pierwszego przejścia w fullscreen. Wołać z main threadu.
         virtual void MakeFullscreen(FullscreenType type, IVec2 resolution = IVec2(0, 0)) = 0;
         virtual FullscreenType GetFullscreenType() const = 0;
-        // Tryby wideo monitora, na którym stoi okno, posortowane rosnąco (szerokość, wysokość, Hz).
         virtual DynamicArray<DisplayMode> GetSupportedDisplayModes() = 0;
-        // Natywna rozdzielczość (tryb pulpitu) monitora, na którym stoi okno.
         virtual IVec2 GetDesktopResolution() = 0;
 
         virtual bool HasWindowFocus() = 0;
 
         virtual bool IsVSyncEnabled() = 0;
-        // Only records the setting; presenting (and so honouring it) belongs to the renderer.
         virtual void SetVSyncEnabled(bool enabled) = 0;
 
         virtual void* GetWindowHandle() = 0;
@@ -131,8 +120,6 @@ namespace Plu
         virtual void SetCursorPosition(IVec2 pos) = 0;
         virtual IVec2 GetCursorPosition() = 0;
 
-        // The window only stores the ImGui context, for WndProc / events; whoever renders ImGui
-        // creates and configures it.
         void SetImGuiContext(ImGuiContext* context) { mImGuiContext = context; }
         ImGuiContext* GetImGuiContext() const { return mImGuiContext; }
 

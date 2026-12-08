@@ -335,6 +335,15 @@ namespace Plu
 		return IsDerivedOf(potentialParent) || this == potentialParent;
 	}
 
+	bool TypeInfo::IsDerivedOfOrSame(DynamicArray<TypeInfo *> potentialParents)
+	{
+		DynamicArray<TypeInfo*> parents;
+		GatherAllParentTypes(this, &parents);
+		return parents.All([&potentialParents](TypeInfo* info) -> bool {
+			potentialParents.Contains(info);
+		});
+	}
+
 	nlohmann::json TypeInfo::SerializeToJSON(void* obj) const
 	{
 		return SerializeToJson ? SerializeToJson(obj) : nlohmann::json();

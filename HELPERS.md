@@ -445,6 +445,17 @@ Everything OS-specific that is not a single window lives in `IPlatform` (`Applic
 | `DynamicArray<const char*> IPlatform::GetRequiredVulkanInstanceExtensions()` | Instance extensions the platform's surfaces need (SDL: `SDL_Vulkan_GetInstanceExtensions`; Windows: `VK_KHR_surface` + `VK_KHR_win32_surface`). |
 | `bool IPlatform::GetVulkanPresentationSupport(VkInstance, VkPhysicalDevice, UInt32 queueFamilyIndex)` | Whether a queue family can present to the platform's windows, without a surface (SDL: `SDL_Vulkan_GetPresentationSupport`; Windows: `vkGetPhysicalDeviceWin32PresentationSupportKHR` looked up in `vulkan-1.dll`). `Platform.h` declares `VkInstance` / `VkPhysicalDevice` itself, so the platform layer needs no Vulkan headers. |
 
+### Vulkan one-time commands and queue access — `PluEngine/Vulkan/Utils/SingleTimCommands.h`
+
+`VkQueue` and `VkCommandPool` need external synchronization. Every use of `PluVkContext::GraphicsQueue` (submit, present, `vkQueueWaitIdle`, `vkDeviceWaitIdle`, anything ImGui's Vulkan backend submits) goes under `PluVkContext::QueueMutex`; `PluVkContext::CommandPool` holds only the main thread's frame command buffers. See `MULTITHREADING.md`, "Vulkan queue and command pools".
+
+| Symbol | Description |
+|---|---|
+| `VkCommandBuffer BeginSingleTimeCommands(PluVkContext*)` | Allocates and begins a one-time-submit command buffer from the calling thread's own command pool (created lazily on first use, like the Slang sessions in `ShaderManager.cpp`). Any thread. |
+| `void EndSingleTimeCommands(PluVkContext*, VkCommandBuffer)` | Ends it, submits under `QueueMutex` with the thread's fence, waits on that fence outside the lock (not on the whole queue) and frees the buffer. Must run on the thread that called `Begin`. |
+| `void WaitDeviceIdle(PluVkContext*)` | `vkDeviceWaitIdle` under `QueueMutex`. Use it instead of calling `vkDeviceWaitIdle` directly. |
+| `void DestroyThreadCommandPools(PluVkContext*)` | Destroys every per-thread pool and fence and bumps `ThreadCommandPoolsGeneration`, so a thread that submits again builds a new pool. Called from `VulkanGraphicsController::Shutdown`, after the device is idle; no thread may be inside `Begin`/`End` at that moment. |
+
 ---
 
 ## DynamicArray (PluSTL) — `PluSTL/Array/Array.h`
@@ -632,7 +643,7 @@ no-ops; `EmplaceBack`, which owes the caller a reference, aborts).
 
 ---
 
-## Hashers (PluSTL) — `PluSTL/Hashers/Default.h`, `Hashers/String.h` (`namespace Plu`)
+## Hashers (PluSTL) — `PluSTL/Hashers/Default.h`, `Hashers/String.h`, `Hashers/Pointers.h` (`namespace Plu`)
 
 `DefaultHash<T>` is the default `THasher` for `HashMap`, `HashSet` and their concurrent
 counterparts. It handles directly:
@@ -643,6 +654,7 @@ counterparts. It handles directly:
 | enumy | Through the underlying integral type. |
 | `float` / `double` | Bits, **after canonicalizing**: `-0.0` hashes as `+0.0` (they compare equal) and every NaN hashes alike. |
 | `T*` | The address. |
+| `TUsePointer<T>` | The address of the control block, not of the object — `Hashers/Pointers.h`, pulled in by `TUsePointer.h`. Never throws and stays the same after the object dies, so an expired key keeps its bucket; copies and `Derived`/`Base` views of one object hash alike. `TUsePointer::operator==` compares the same thing, so lookups never throw either. |
 | `std::pair<A, B>` | `DefaultHash<A>` of `first`, then `HashCombine` with `DefaultHash<B>` of `second` — both members need a `DefaultHash`, nests (`pair<String, EngineObjectHandle>`, `pair<pair<…>, …>`). Order matters. Without it a pair key would not compile: `std::pair` is never trivially copyable. |
 | `Vec2/3/4`, `IVec2/3/4`, `UVec2/3/4`, `Quaternion`, `Matrix4` (any `glm::vec` / `glm::qua` / `glm::mat`) | Component by component through `DefaultHash<T>` + `HashCombine` — `PluBase/GlmHash.h`, pulled in by `PluBase/Types.h` (and so by `PluTypes.h`). Order matters, so `(1,2,3)` and `(3,2,1)` differ. |
 | `String` / `StringW` (`BasicString`), `Path` / `PathW` (`BasicPath`) | FNV-1a over the characters, so two equal strings hash equally regardless of SSO vs heap. |

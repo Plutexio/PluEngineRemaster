@@ -11,6 +11,9 @@ namespace Plu
 {
     VkCommandBuffer BeginSingleTimeCommands(PluVkContext* context);
     void EndSingleTimeCommands(PluVkContext* context, VkCommandBuffer commandBuffer);
+
+    void WaitDeviceIdle(PluVkContext* context);
+    void DestroyThreadCommandPools(PluVkContext* context);
 }
 
 #endif //VULKANTEST_SINGLETIMCOMMANDS_H

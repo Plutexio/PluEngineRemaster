@@ -9,9 +9,14 @@
 #include "PluEngine/Core/Reflection/ClassPointer.h"
 #include "PluEngine/Render/ImGui/ImGuiRendererBackend.h"
 #include "GraphicsAPIController.generated.h"
+#include "RenderStructs.h"
 
 namespace Plu
 {
+    class SceneRenderer;
+    struct RenderTargetInfo;
+    struct SkeletalMesh;
+    struct StaticMesh;
     class IWindow;
     class Shader;
 
@@ -29,23 +34,33 @@ namespace Plu
         REFLECTION_BODY_GRAPHICSAPICONTROLLER()
     protected:
         ApplicationInfo* mAppInfo = nullptr;
+        TUsePointer<SceneRenderer> mSceneRenderer;
+        void FinishedRenderScenes();
     public:
         GraphicsApiController() = default;
         ~GraphicsApiController() override = default;
 
-        static TOwningPointer<GraphicsApiController> CreateApiController(TClassPointer<GraphicsApiController> controllerClass, ApplicationInfo *appInfo);
+        static TOwningPointer<GraphicsApiController> CreateApiController(const TClassPointer<GraphicsApiController> &controllerClass, ApplicationInfo *appInfo, const TUsePointer<SceneRenderer> &sceneRenderer);
 
         virtual bool IsReadyToRender() = 0;
         virtual String APIShaderLangName() = 0;
 
         virtual void LoadShader(TUsePointer<Shader> shader) = 0;
-        virtual void HandleNewWindow(TUsePointer<IWindow> window) = 0;
+        virtual void LoadMesh(TUsePointer<StaticMesh> staticMesh) = 0;
+        virtual void LoadMesh(TUsePointer<SkeletalMesh> skeletalMesh) = 0;
+        virtual PluUUIDType CreateRenderTarget(RenderTargetInfo* renderTargetInfo) = 0;
+        virtual ImTextureID GetImGuiTexture(PluUUIDType renderTarget) = 0;
+        virtual bool IsMeshLoaded(TUsePointer<StaticMesh> staticMesh) = 0;
+        virtual bool IsMeshLoaded(TUsePointer<SkeletalMesh> skeletalMesh) = 0;
 
+        virtual void RenderView(RenderView* renderView) = 0;
+
+        virtual void HandleNewWindow(TUsePointer<IWindow> window) = 0;
         virtual void HandleWindowResize(TUsePointer<IWindow> window) = 0;
 
         virtual TOwningPointer<IImGuiRendererBackend> CreateImGuiRendererBackend() = 0;
 
-        virtual void Init() = 0;
+        virtual void Init(TUsePointer<SceneRenderer> sceneRenderer) = 0;
         virtual void OnUpdate(float deltaTime) = 0;
         virtual void Shutdown() = 0;
     };

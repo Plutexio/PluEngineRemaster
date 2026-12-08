@@ -6,13 +6,20 @@
 
 #include "PluEngine/Core/ApplicationInfo.h"
 #include "PluEngine/Core/Objects/EngineObjectManager.h"
+#include "PluEngine/Gameplay/Scenes/SceneManager.h"
 
 Plu::TOwningPointer<Plu::GraphicsApiController> Plu::GraphicsApiController::CreateApiController(
-    TClassPointer<GraphicsApiController> controllerClass, ApplicationInfo *appInfo)
+    const TClassPointer<GraphicsApiController> &controllerClass, ApplicationInfo *appInfo, const TUsePointer<SceneRenderer> &sceneRenderer)
 {
     PLU_CORE_ASSERT(!controllerClass.GetRawType()->IsAbstract, "Provide a valid class for GraphicsApiController!")
     TUsePointer<GraphicsApiController> newController = appInfo->AppObjectManager->CreateObject(controllerClass.GetRawType());
     newController->mAppInfo = appInfo;
-    newController->Init();
+    newController->Init(sceneRenderer);
     return appInfo->AppObjectManager->GetObjectAsOwner<GraphicsApiController>(newController->GetObjectHandle());
 }
+
+void Plu::GraphicsApiController::FinishedRenderScenes()
+{
+    mAppInfo->AppScenesManager->OnViewsRendered();
+}
+
