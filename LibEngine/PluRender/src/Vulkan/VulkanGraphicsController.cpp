@@ -653,6 +653,15 @@ Plu::PluUUID Plu::VulkanGraphicsController::CreateRenderTarget(
     return uuid;
 }
 
+void Plu::VulkanGraphicsController::ResizeRenderTarget(PluUUID renderTargetUUID, int w, int h)
+{
+    if (!mTargetsImages.Contains(renderTargetUUID)) {
+        PLU_CORE_ERROR("You dumbass! Provide a valid uuid for render target!");
+        return;
+    }
+    mTargetsToResize.PushBack({renderTargetUUID, {w,h}});
+}
+
 ImTextureID Plu::VulkanGraphicsController::GetImGuiTexture(PluUUIDType renderTarget)
 {
 }
@@ -830,6 +839,36 @@ void Plu::VulkanGraphicsController::RenderWindow(UInt32 window, UInt32 imageIdx)
     vkCmdPipelineBarrier2(mCommandBuffers[mCurrentFrame], &barrierPresentDependencyInfo);
 }
 
+void Plu::VulkanGraphicsController::ResizeRenderTargetImpl(PluUUID uuid, IVec2)
+{
+    TUsePointer<TextureImage> image;
+    TUsePointer<TextureView> view;
+    if (!mTargetsImages.Find(uuid, image) || !mTargetsViews.Find(uuid, view)) {
+        PLU_CORE_ERROR("Something went seriously wrong!");
+        return;
+    }
+    TUsePointer<ImageInfo> imageInfo = image->GetInfo();
+    mAppInfo->AppObjectManager->DestroyObject(view->GetObjectHandle());
+    mAppInfo->AppObjectManager->DestroyObject(image->GetObjectHandle());
+
+    EngineObjectHandle imageH = mAppInfo->AppObjectManager->CreateObject<TextureImage>(
+        imageInfo,
+        SwapchainImageFormat,
+        VK_IMAGE_TILING_OPTIMAL,
+        VK_IMAGE_USAGE_COLOR_ATTACHMENT_BIT,
+        &mPluVkContext
+    );
+    EngineObjectHandle viewH = mAppInfo->AppObjectManager->CreateObject<TextureView>(
+        image.GetRaw(),
+        &mPluVkContext
+    );
+    mTargetsImages.Insert(uuid, image);
+    mTargetsViews.Insert(uuid, view);
+
+    image = mAppInfo->AppObjectManager->GetObjectAsUser<TextureImage>(imageH);
+    view = mAppInfo->AppObjectManager->GetObjectAsUser<TextureView>(viewH);
+}
+
 void Plu::VulkanGraphicsController::OnUpdate(float deltaTime)
 {
     std::lock_guard guardPipeline(mPipelineShaderMutex);
@@ -842,6 +881,13 @@ void Plu::VulkanGraphicsController::OnUpdate(float deltaTime)
         DestroyPipeline(false);
         CreatePipeline(false);
         PLU_CORE_INFO("VkAPI Rebuilt Pipeline!");
+    }
+
+    if (mIsReadyToRender.load()) {
+        mTargetsToResize.ForEach([this](UInt64 i, std::pair<PluUUIDType, IVec2>& target) {
+            ResizeRenderTargetImpl(target.first, target.second);
+        });
+        mTargetsToResize.Clear();
     }
 
     if (mHandledWindows.IsEmpty() || !mIsReadyToRender.load()) return;

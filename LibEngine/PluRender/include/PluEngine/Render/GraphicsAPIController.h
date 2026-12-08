@@ -50,6 +50,7 @@ namespace Plu
         virtual void LoadMesh(TUsePointer<StaticMesh> staticMesh) = 0;
         virtual void LoadMesh(TUsePointer<SkeletalMesh> skeletalMesh) = 0;
         virtual PluUUID CreateRenderTarget(RenderTargetInfo *renderTargetInfo) = 0;
+        virtual void ResizeRenderTarget(PluUUID renderTargetUUID, int w, int h) = 0;
         virtual ImTextureID GetImGuiTexture(PluUUIDType renderTarget) = 0;
         virtual bool IsMeshLoaded(TUsePointer<StaticMesh> staticMesh) = 0;
         virtual bool IsMeshLoaded(TUsePointer<SkeletalMesh> skeletalMesh) = 0;

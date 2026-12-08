@@ -68,6 +68,7 @@ namespace Plu
         ConcurrentHashMap<PluUUIDType, TUsePointer<TextureView>> mTargetsViews;
         ConcurrentHashMap<PluUUIDType, TUsePointer<TextureImage>> mTargetsImages;
         std::atomic<PluUUIDType> mCurrentRenderTargetID;
+        ConcurrentArray<std::pair<PluUUIDType, IVec2>> mTargetsToResize;
 
         //When any modifications to Pipelines or Shaders happen
         std::mutex mPipelineShaderMutex;
@@ -97,6 +98,7 @@ namespace Plu
         //Internals
         void LoadShaderInternal(const TUsePointer<Shader>& shader, bool lockMutex);
         void RenderWindow(UInt32 window, UInt32 imageIdx);
+        void ResizeRenderTargetImpl(PluUUID uuid, IVec2);
 
         //Cleanup
         void DestroyPipeline(bool lockMutex);
@@ -120,6 +122,7 @@ namespace Plu
         void LoadMesh(TUsePointer<SkeletalMesh> skeletalMesh) override;
 
         PluUUID CreateRenderTarget(RenderTargetInfo *renderTargetInfo) override;
+        void ResizeRenderTarget(PluUUID renderTargetUUID, int w, int h) override;
         ImTextureID GetImGuiTexture(PluUUIDType renderTarget) override;
 
         bool IsMeshLoaded(TUsePointer<StaticMesh> staticMesh) override;
