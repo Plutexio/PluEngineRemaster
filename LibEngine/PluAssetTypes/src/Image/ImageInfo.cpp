@@ -116,12 +116,30 @@ Plu::TOwningPointer<Plu::ImageInfo> Plu::ImageInfo::FromPixels(UInt32 width, UIn
     return image;
 }
 
+Plu::TOwningPointer<Plu::ImageInfo> Plu::ImageInfo::CreateEmpty(UInt32 width, UInt32 height, UInt32 channels) {
+    PLU_CORE_ASSERT(channels >= 1 && channels <= 4, "Image channel count must be 1-4!");
+    TOwningPointer<ImageInfo> image = CreateOwning<ImageInfo>();
+    image->mWidth = width;
+    image->mHeight = height;
+    image->mChannels = channels;
+    image->mContents = {};
+    DynamicArray<UInt8> pixels;
+    pixels.Resize(width * height * channels);
+    pixels.Fill(0);
+    image->mPixels = std::move(pixels);
+    return image;
+}
+
 DynamicArray<UInt8>* Plu::ImageInfo::GetPixels() {
     return &mPixels;
 }
 
 const DynamicArray<UInt8>* Plu::ImageInfo::GetPixels() const {
     return &mPixels;
+}
+
+bool Plu::ImageInfo::HasPixels() {
+    return mPixels.IsEmpty();
 }
 
 UInt64 Plu::ImageInfo::GetMemorySize() const {

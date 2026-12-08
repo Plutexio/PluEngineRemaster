@@ -14,6 +14,7 @@
 #include "PluEngine/Core/Objects/EngineObjectManager.h"
 #include "PluEngine/Gameplay/Scenes/SceneManager.h"
 #include "PluEngine/Platform/WindowsManager.h"
+#include "PluEngine/Render/RenderTarget.h"
 #include "PluEngine/Render/SceneRenderer.h"
 #include "PluEngine/Render/Shaders/Shader.h"
 #include "PluEngine/Render/Shaders/ShaderManager.h"
@@ -622,8 +623,22 @@ Plu::PluUUID Plu::VulkanGraphicsController::CreateRenderTarget(
     PluUUID uuid(id);
     ThreadObjectCreationContext ctx(GetMainThreadId());
     ThreadCreationLock lock(ctx);
+    UInt32 infoChannels = 0;
+    PLU_CORE_ASSERT(renderTargetInfo->Type == RenderTargetType::DEPTH, "Depth Render Target not supported yet!")
+    switch (renderTargetInfo->Type) {
+        case RenderTargetType::COLOR1:
+            infoChannels = 1;
+            break;
+        case RenderTargetType::COLOR3:
+            infoChannels = 3;
+            break;
+        case RenderTargetType::DEPTH:
+            infoChannels = -1;
+            break;
+    }
+    TOwningPointer<ImageInfo> imageInfo = ImageInfo::CreateEmpty(renderTargetInfo->Width, renderTargetInfo->Height, infoChannels);
     TUsePointer<TextureImage> image = mAppInfo->AppObjectManager->CreateObjectForThread<TextureImage>(lock,
-        nullptr,
+        imageInfo,
         SwapchainImageFormat,
         VK_IMAGE_TILING_OPTIMAL,
         VK_IMAGE_USAGE_COLOR_ATTACHMENT_BIT,

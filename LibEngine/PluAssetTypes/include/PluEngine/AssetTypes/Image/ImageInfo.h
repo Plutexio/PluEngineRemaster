@@ -64,9 +64,12 @@ namespace Plu
         static TOwningPointer<ImageInfo> LoadFromMemory(const UInt8* data, UInt64 size, ImageLoader loader = ImageLoader::Magick, const ImageLoadOptions& options = {});
         // Wraps already decoded pixels; `pixels` must hold width * height * channels bytes.
         static TOwningPointer<ImageInfo> FromPixels(UInt32 width, UInt32 height, UInt32 channels, ImageContents contents, DynamicArray<UInt8>&& pixels);
+        // Creates info with 0 pixels (black, no alpha), just a mock description of what we want, basically this will give an empty texture
+        static TOwningPointer<ImageInfo> CreateEmpty(UInt32 width, UInt32 height, UInt32 channels);
 
         [[nodiscard]] DynamicArray<UInt8>* GetPixels();
         [[nodiscard]] const DynamicArray<UInt8>* GetPixels() const;
+        [[nodiscard]] bool HasPixels();
 
         [[nodiscard]] UInt64 GetMemorySize() const;
 
