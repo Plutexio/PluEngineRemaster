@@ -21,9 +21,22 @@
 #include "PluEngine/Physics/JoltIntializer.h"
 #include "PluEngine/Physics/PhysicsWorld.h"
 #include "PluEngine/Platform/Window.h"
+#include "PluEngine/Render/GraphicsAPIController.h"
+#include "PluEngine/Render/RenderTarget.h"
 
 extern Plu::ApplicationInfo* gApplicationInfo;
 extern Plu::EditorAppContext* gEditorAppContext;
+
+Plu::SceneViewportPanel::SceneViewportPanel() {
+	RenderTargetInfo targetInfo{};
+	targetInfo.Type = RenderTargetType::COLOR3;
+	targetInfo.Height = gApplicationInfo->AppWindow->GetHeight();
+	targetInfo.Width = gApplicationInfo->AppWindow->GetWidth();
+	mRenderTargetID = gApplicationInfo->AppGraphicsApiController->CreateRenderTarget(&targetInfo);
+	gApplicationInfo->AppWindow->SubscribeToEvent("WindowResized", [this](void*) {
+		gApplicationInfo->AppGraphicsApiController->ResizeRenderTarget(mRenderTargetID, gApplicationInfo->AppWindow->GetWidth(), gApplicationInfo->AppWindow->GetHeight());
+	});
+}
 
 Plu::String Plu::SceneViewportPanel::GetPanelName()
 {

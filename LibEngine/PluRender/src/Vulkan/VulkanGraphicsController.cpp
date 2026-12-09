@@ -624,7 +624,7 @@ Plu::PluUUID Plu::VulkanGraphicsController::CreateRenderTarget(
     ThreadObjectCreationContext ctx(GetMainThreadId());
     ThreadCreationLock lock(ctx);
     UInt32 infoChannels = 0;
-    PLU_CORE_ASSERT(renderTargetInfo->Type == RenderTargetType::DEPTH, "Depth Render Target not supported yet!")
+    PLU_CORE_ASSERT(renderTargetInfo->Type != RenderTargetType::DEPTH, "Depth Render Target not supported yet!")
     switch (renderTargetInfo->Type) {
         case RenderTargetType::COLOR1:
             infoChannels = 1;
@@ -678,8 +678,90 @@ bool Plu::VulkanGraphicsController::IsMeshLoaded(TUsePointer<SkeletalMesh> skele
 
 void Plu::VulkanGraphicsController::RenderView(Plu::RenderView *renderView)
 {
-    renderView->View.RenderTargetUUID;
-    //TODO
+    if (!mCommandBuffersStarted.load(std::memory_order_relaxed)) {
+        PLU_CORE_ERROR("Command buffers have not begun! Cannot render!");
+        return;
+    }
+    TUsePointer<TextureImage> image;
+    TUsePointer<TextureView> view;
+    mTargetsImages.Find(renderView->TargetID, image);
+    mTargetsViews.Find(renderView->TargetID, view);
+    VkImageMemoryBarrier2 colorAttachmentBarrier{};
+    colorAttachmentBarrier.sType = VK_STRUCTURE_TYPE_IMAGE_MEMORY_BARRIER_2;
+    colorAttachmentBarrier.srcStageMask = VK_PIPELINE_STAGE_2_COLOR_ATTACHMENT_OUTPUT_BIT;
+    colorAttachmentBarrier.srcAccessMask = 0;
+    colorAttachmentBarrier.dstStageMask = VK_PIPELINE_STAGE_2_COLOR_ATTACHMENT_OUTPUT_BIT;
+    colorAttachmentBarrier.dstAccessMask = VK_ACCESS_2_COLOR_ATTACHMENT_WRITE_BIT;
+    colorAttachmentBarrier.oldLayout = VK_IMAGE_LAYOUT_UNDEFINED;
+    colorAttachmentBarrier.newLayout = VK_IMAGE_LAYOUT_COLOR_ATTACHMENT_OPTIMAL;
+    colorAttachmentBarrier.image = *image->GetVulkanImage();
+    colorAttachmentBarrier.subresourceRange = {.aspectMask = VK_IMAGE_ASPECT_COLOR_BIT, .levelCount = 1, .layerCount = 1 };
+    StaticArray<VkImageMemoryBarrier2, 1> outputBarriers{
+        colorAttachmentBarrier
+    };
+    VkDependencyInfo barrierDependencyInfo{};
+    barrierDependencyInfo.sType = VK_STRUCTURE_TYPE_DEPENDENCY_INFO;
+    barrierDependencyInfo.imageMemoryBarrierCount = outputBarriers.Size();
+    barrierDependencyInfo.pImageMemoryBarriers = outputBarriers.Data();
+    vkCmdPipelineBarrier2(mCommandBuffers[mCurrentFrame], &barrierDependencyInfo);
+
+    Vec3 backColor = Vec3(0);
+    VkClearValue clearColor = {backColor.r, backColor.g, backColor.b, 1.0f};
+
+    VkRenderingAttachmentInfo colorAttachment{};
+    colorAttachment.sType = VK_STRUCTURE_TYPE_RENDERING_ATTACHMENT_INFO;
+    colorAttachment.imageView = *view->GetVulkanImageView();
+    colorAttachment.imageLayout = VK_IMAGE_LAYOUT_COLOR_ATTACHMENT_OPTIMAL;
+    colorAttachment.loadOp = VK_ATTACHMENT_LOAD_OP_CLEAR;
+    colorAttachment.storeOp = VK_ATTACHMENT_STORE_OP_STORE;
+    colorAttachment.clearValue = clearColor;
+
+    VkRenderingInfo renderingInfo{};
+    renderingInfo.sType = VK_STRUCTURE_TYPE_RENDERING_INFO;
+    renderingInfo.renderArea = {{0, 0}, {image->GetInfo()->GetWidth(),image->GetInfo()->GetHeight()}};
+    renderingInfo.layerCount = 1;
+    renderingInfo.colorAttachmentCount = 1;
+    renderingInfo.pColorAttachments = &colorAttachment;
+
+    vkCmdBeginRendering(mCommandBuffers[mCurrentFrame], &renderingInfo);
+    if (mPluVkContext.GraphicsPipeline) {
+        vkCmdBindPipeline(mCommandBuffers[mCurrentFrame], VK_PIPELINE_BIND_POINT_GRAPHICS, mPluVkContext.GraphicsPipeline);
+    }
+
+    VkViewport viewport{};
+    viewport.x = 0.0f;
+    viewport.y = 0.0f;
+    viewport.width = static_cast<float>(image->GetInfo()->GetWidth());
+    viewport.height = static_cast<float>(image->GetInfo()->GetHeight());
+    viewport.maxDepth = 1.0f;
+    viewport.minDepth = 0.0f;
+    vkCmdSetViewport(mCommandBuffers[mCurrentFrame], 0 , 1, &viewport);
+
+    VkRect2D scissor{};
+    scissor.offset = {.x = 0,.y = 0};
+    scissor.extent = {image->GetInfo()->GetWidth(),image->GetInfo()->GetHeight()};
+    vkCmdSetScissor(mCommandBuffers[mCurrentFrame], 0, 1, &scissor);
+
+    //Here rendering
+
+    vkCmdEndRendering(mCommandBuffers[mCurrentFrame]);
+
+    VkImageMemoryBarrier2 barrierPresent{};
+    barrierPresent.sType = VK_STRUCTURE_TYPE_IMAGE_MEMORY_BARRIER_2;
+    barrierPresent.srcStageMask = VK_PIPELINE_STAGE_2_COLOR_ATTACHMENT_OUTPUT_BIT;
+    barrierPresent.srcAccessMask = VK_ACCESS_2_COLOR_ATTACHMENT_WRITE_BIT;
+    barrierPresent.dstStageMask = VK_PIPELINE_STAGE_2_BOTTOM_OF_PIPE_BIT;
+    barrierPresent.dstAccessMask = 0;
+    barrierPresent.oldLayout = VK_IMAGE_LAYOUT_COLOR_ATTACHMENT_OPTIMAL;
+    barrierPresent.newLayout = VK_IMAGE_LAYOUT_PRESENT_SRC_KHR;
+    barrierPresent.image = *image->GetVulkanImage();
+    barrierPresent.subresourceRange = {.aspectMask = VK_IMAGE_ASPECT_COLOR_BIT, .levelCount = 1, .layerCount = 1 };
+
+    VkDependencyInfo barrierPresentDependencyInfo{};
+    barrierPresentDependencyInfo.sType = VK_STRUCTURE_TYPE_DEPENDENCY_INFO;
+    barrierPresentDependencyInfo.imageMemoryBarrierCount = 1;
+    barrierPresentDependencyInfo.pImageMemoryBarriers = &barrierPresent;
+    vkCmdPipelineBarrier2(mCommandBuffers[mCurrentFrame], &barrierPresentDependencyInfo);
 }
 
 void Plu::VulkanGraphicsController::HandleNewWindow(TUsePointer<IWindow> window)
@@ -867,6 +949,7 @@ void Plu::VulkanGraphicsController::ResizeRenderTargetImpl(PluUUID uuid, IVec2)
 
     image = mAppInfo->AppObjectManager->GetObjectAsUser<TextureImage>(imageH);
     view = mAppInfo->AppObjectManager->GetObjectAsUser<TextureView>(viewH);
+    PLU_CORE_TRACE("VkAPI Render Target Resized!");
 }
 
 void Plu::VulkanGraphicsController::OnUpdate(float deltaTime)
@@ -924,6 +1007,7 @@ void Plu::VulkanGraphicsController::OnUpdate(float deltaTime)
     if (res != VK_SUCCESS) {
         throw std::runtime_error("Begin Command Buffer!");
     }
+    mCommandBuffersStarted.store(true, std::memory_order_relaxed);
 
     HashMap<TUsePointer<SceneWorld>, DynamicArray<CameraView> > *viewsToRender = mAppInfo->AppScenesManager->GetViewsToRender();
     for (std::pair<const TUsePointer<SceneWorld>, DynamicArray<CameraView> > scene: *viewsToRender) {
@@ -945,6 +1029,7 @@ void Plu::VulkanGraphicsController::OnUpdate(float deltaTime)
         signalSemaphores[i] = mPluVkContext.WindowContexts[acquiredImages[i].first].RenderFinishedSemaphores[acquiredImages[i].second];
     }
 
+    mCommandBuffersStarted.store(false, std::memory_order_relaxed);
     res = vkEndCommandBuffer(mCommandBuffers[mCurrentFrame]);
     if (res != VK_SUCCESS) {
         throw std::runtime_error("End Command Buffer!");

@@ -13,8 +13,10 @@ namespace Plu
 	class SceneViewportPanel : public IEditorPanel
 	{
 		REFLECTION_BODY_SCENEVIEWPORTPANEL()
+	private:
+		PluUUIDType mRenderTargetID;
 	public:
-		SceneViewportPanel() = default;
+		SceneViewportPanel();
 		virtual ~SceneViewportPanel() override = default;
 
 		String GetPanelName() override;

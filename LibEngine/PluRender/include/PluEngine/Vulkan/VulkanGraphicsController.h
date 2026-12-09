@@ -57,9 +57,9 @@ namespace Plu
         ConcurrentArray<TUsePointer<Shader>> mLoadedShaders;
 
         std::atomic_bool mRebuildPipeline = false;
+        std::atomic_bool mCommandBuffersStarted = false;
 
         TUsePointer<VulkanImGuiRendererBackend> mImGuiRendererBackend;
-
 
         ConcurrentHashSet<PluUUIDType> mMeshesInLoading;
         ConcurrentHashMap<PluUUIDType, std::pair<TOwningPointer<IndexBuffer>, TOwningPointer<VertexBuffer>>> mMeshesBuffers;
