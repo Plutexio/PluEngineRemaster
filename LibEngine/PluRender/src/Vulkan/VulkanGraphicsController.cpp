@@ -653,6 +653,7 @@ Plu::PluUUID Plu::VulkanGraphicsController::CreateRenderTarget(
     );
     mTargetsImages.Insert(uuid, image);
     mTargetsViews.Insert(uuid, imageView);
+    PLU_CORE_INFO("VkAPI Render Target Created!");
     return uuid;
 }
 
@@ -689,6 +690,10 @@ void Plu::VulkanGraphicsController::RenderView(Plu::RenderView *renderView)
     TUsePointer<TextureView> view;
     mTargetsImages.Find(renderView->TargetID, image);
     mTargetsViews.Find(renderView->TargetID, view);
+    if (!image || !view || *image->GetVulkanImage() == nullptr) {
+        PLU_CORE_ERROR("Invalid Image for Rendering!");
+        return;
+    }
     VkImageMemoryBarrier2 colorAttachmentBarrier{};
     colorAttachmentBarrier.sType = VK_STRUCTURE_TYPE_IMAGE_MEMORY_BARRIER_2;
     colorAttachmentBarrier.srcStageMask = VK_PIPELINE_STAGE_2_COLOR_ATTACHMENT_OUTPUT_BIT;
@@ -933,11 +938,13 @@ void Plu::VulkanGraphicsController::ResizeRenderTargetImpl(PluUUID uuid, IVec2)
         return;
     }
     VkFormat oldFormat = image->GetImageFormat();
-    TUsePointer<ImageInfo> imageInfo = image->GetInfo();
+    TOwningPointer<ImageInfo> imageInfo = image->GetInfoAsOwner();
     mAppInfo->AppObjectManager->DestroyObject(view->GetObjectHandle());
     mAppInfo->AppObjectManager->DestroyObject(image->GetObjectHandle());
     mTargetsImages.Remove(uuid);
     mTargetsViews.Remove(uuid);
+    image = nullptr;
+    view = nullptr;
 
     EngineObjectHandle imageH = mAppInfo->AppObjectManager->CreateObject<TextureImage>(
         imageInfo,
@@ -1015,8 +1022,8 @@ void Plu::VulkanGraphicsController::OnUpdate(float deltaTime)
     }
     mCommandBuffersStarted.store(true, std::memory_order_relaxed);
 
-    HashMap<TUsePointer<SceneWorld>, DynamicArray<CameraView> > *viewsToRender = mAppInfo->AppScenesManager->GetViewsToRender();
-    for (std::pair<const TUsePointer<SceneWorld>, DynamicArray<CameraView> > scene: *viewsToRender) {
+    HashMap<TUsePointer<SceneWorld>, DynamicArray<std::pair<UInt64,CameraView>>>* viewsToRender = mAppInfo->AppScenesManager->GetViewsToRender();
+    for (std::pair<const TUsePointer<SceneWorld>, DynamicArray<std::pair<UInt64, CameraView>> > scene: *viewsToRender) {
         mSceneRenderer->RenderScene(scene.first, &scene.second, deltaTime);
     }
     FinishedRenderScenes();
@@ -1087,6 +1094,16 @@ void Plu::VulkanGraphicsController::OnUpdate(float deltaTime)
 void Plu::VulkanGraphicsController::Shutdown()
 {
     if (mPluVkContext.LogicalDevice) WaitDeviceIdle(&mPluVkContext);
+
+    mTargetsViews.ForEach([this](UInt64 idx, TUsePointer<TextureView> img) {
+        mAppInfo->AppObjectManager->DestroyObject(img->GetObjectHandle());
+    });
+    mTargetsImages.ForEach([this](UInt64 idx, TUsePointer<TextureImage> img) {
+        mAppInfo->AppObjectManager->DestroyObject(img->GetObjectHandle());
+    });
+    mTargetsImages.Clear();
+    mTargetsViews.Clear();
+
     CleanupAfterWindow(mAppInfo->AppWindow);
     mShaders.ForEach([this](auto idx, const auto& shader) {
         mAppInfo->AppObjectManager->DestroyObject(shader->GetObjectHandle());

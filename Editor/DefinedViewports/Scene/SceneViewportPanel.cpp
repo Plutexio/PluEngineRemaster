@@ -60,7 +60,7 @@ void Plu::SceneViewportPanel::OnUpdate(float deltaTime)
 		if (scene)
 		{
 			if (!gApplicationInfo->AppScenesManager->IsInPIE()) JoltPhysics::GetPhysicsWorldBySceneHandle(gApplicationInfo->AppScenesManager->GetBaseSceneWorld()->GetObjectHandle())->OnUpdate(deltaTime, false);
-			gApplicationInfo->AppScenesManager->RequestCameraRender(gEditorAppContext->EditorSceneCamera.Get(), 0);
+			gApplicationInfo->AppScenesManager->RequestCameraRender(gEditorAppContext->EditorSceneCamera.Get(), mRenderTargetID);
 
 			ImVec2 viewportPos  = ImGui::GetCursorScreenPos();
 			ImVec2 viewportSize = ImGui::GetContentRegionAvail();

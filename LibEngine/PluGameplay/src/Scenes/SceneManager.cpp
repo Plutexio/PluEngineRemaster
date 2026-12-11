@@ -183,7 +183,7 @@ Plu::TUsePointer<Plu::SceneWorld> Plu::SceneManager::GetCurrentWorld()
 #endif
 }
 
-Plu::HashMap<Plu::TUsePointer<Plu::SceneWorld>, DynamicArray<Plu::CameraView>> *Plu::SceneManager::GetViewsToRender()
+Plu::HashMap<Plu::TUsePointer<Plu::SceneWorld>, DynamicArray<std::pair<UInt64, Plu::CameraView>>>* Plu::SceneManager::GetViewsToRender()
 {
 	return &mViewsToRender;
 }
@@ -191,8 +191,7 @@ Plu::HashMap<Plu::TUsePointer<Plu::SceneWorld>, DynamicArray<Plu::CameraView>> *
 void Plu::SceneManager::RequestCameraRender(ICamera *camera, PluUUIDType renderTargetUUID)
 {
 	CameraView view = camera->GetCameraView();
-	view.RenderTargetUUID = renderTargetUUID;
-	mViewsToRender[camera->GetCameraWorld()].PushBack(view);
+	mViewsToRender[camera->GetCameraWorld()].PushBack({renderTargetUUID, view});
 }
 
 void Plu::SceneManager::OnViewsRendered()

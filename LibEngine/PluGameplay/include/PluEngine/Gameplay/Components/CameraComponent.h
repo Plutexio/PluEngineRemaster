@@ -42,7 +42,6 @@ namespace Plu
 		CameraOptions Options;
 		Matrix4 View = Matrix4(1.0f);
 		Matrix4 Projection = Matrix4(1.0f);
-		PluUUIDType RenderTargetUUID = 0;//Optional
 
 		void CalculateProjectionMatrix(IVec2 size);
 	};

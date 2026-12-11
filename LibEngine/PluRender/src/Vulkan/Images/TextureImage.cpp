@@ -14,7 +14,6 @@ Plu::TextureImage::TextureImage(TUsePointer<ImageInfo> imageInfo, VkFormat image
     *info.GetRaw() = *imageInfo.GetRaw();
     mImageInfo = info;
 
-
     mImageFormat = imageFormat;
     TOwningPointer<Buffer<UInt8> > stagingBuffer = CreateOwning<Buffer<UInt8> >(
         VK_BUFFER_USAGE_TRANSFER_SRC_BIT,
@@ -74,4 +73,9 @@ VkImage* Plu::TextureImage::GetVulkanImage() {
 
 VkFormat Plu::TextureImage::GetImageFormat() {
     return mImageFormat;
+}
+
+Plu::TOwningPointer<Plu::ImageInfo> Plu::TextureImage::GetInfoAsOwner()
+{
+    return mImageInfo;
 }

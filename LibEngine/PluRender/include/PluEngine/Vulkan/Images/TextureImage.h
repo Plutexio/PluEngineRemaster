@@ -30,6 +30,8 @@ namespace Plu
         TUsePointer<ImageInfo> GetInfo();
         VkImage* GetVulkanImage();
         VkFormat GetImageFormat();
+
+        TOwningPointer<ImageInfo> GetInfoAsOwner();
     };
 }
 #endif //VULKANTEST_TEXTUREIMAGE_H

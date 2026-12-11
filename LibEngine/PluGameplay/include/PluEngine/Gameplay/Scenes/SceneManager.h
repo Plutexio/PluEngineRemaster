@@ -84,7 +84,7 @@ namespace Plu
         UInt32 ReloadPythonComponents(DeserializationContext* dc, const TUsePointer<GameObject>& object, const DynamicArray<String>& componentClasses);
 #endif
 
-        HashMap<TUsePointer<SceneWorld>, DynamicArray<CameraView>> mViewsToRender;
+        HashMap<TUsePointer<SceneWorld>, DynamicArray<std::pair<UInt64,CameraView>>> mViewsToRender;
         friend class GraphicsApiController;
         void OnViewsRendered();
     public:
@@ -100,7 +100,7 @@ namespace Plu
         TUsePointer<SceneWorld> GetCurrentWorld();
 
         //Rendering
-        HashMap<TUsePointer<SceneWorld>, DynamicArray<CameraView>> *GetViewsToRender();
+        HashMap<TUsePointer<SceneWorld>, DynamicArray<std::pair<UInt64,CameraView>>>* GetViewsToRender();
         void RequestCameraRender(ICamera* camera, PluUUIDType renderTargetUUID);
 
         //Utils

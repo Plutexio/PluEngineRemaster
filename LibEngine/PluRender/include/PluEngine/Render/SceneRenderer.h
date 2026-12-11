@@ -48,7 +48,7 @@ namespace Plu
         void RecalculateComponent(TUsePointer<WorldComponent> component);
 
         void Init(ApplicationInfo* appInfo);
-        void RenderScene(TUsePointer<SceneWorld> world, DynamicArray<CameraView>* views, float deltaTime);
+        void RenderScene(TUsePointer<SceneWorld> world, DynamicArray<std::pair<UInt64, CameraView>>* views, float deltaTime);
         void Shutdown();
     };
 }

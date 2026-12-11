@@ -106,7 +106,7 @@ void Plu::SceneRenderer::Init(ApplicationInfo *appInfo)
     });
 }
 
-void Plu::SceneRenderer::RenderScene(TUsePointer<SceneWorld> world, DynamicArray<CameraView>* views, float deltaTime)
+void Plu::SceneRenderer::RenderScene(TUsePointer<SceneWorld> world, DynamicArray<std::pair<UInt64, CameraView>>* views, float deltaTime)
 {
     RenderView* renderView = new RenderView();
 
@@ -124,8 +124,9 @@ void Plu::SceneRenderer::RenderScene(TUsePointer<SceneWorld> world, DynamicArray
         renderView->OpaqueItems.PushBack(renderItem);
     }
 
-    for (CameraView view : *views) {
-        renderView->View = view;
+    for (std::pair<UInt64, CameraView> view: *views) {
+        renderView->View = view.second;
+        renderView->TargetID = view.first;
         mAppInfo->AppGraphicsApiController->RenderView(renderView);
     }
     delete renderView;
