@@ -67,7 +67,7 @@ namespace Plu
         //Render Targets
         ConcurrentHashMap<PluUUIDType, TUsePointer<TextureView>> mTargetsViews;
         ConcurrentHashMap<PluUUIDType, TUsePointer<TextureImage>> mTargetsImages;
-        std::atomic<PluUUIDType> mCurrentRenderTargetID;
+        std::atomic<PluUUIDType> mCurrentRenderTargetID = 1;
         ConcurrentArray<std::pair<PluUUIDType, IVec2>> mTargetsToResize;
 
         //When any modifications to Pipelines or Shaders happen

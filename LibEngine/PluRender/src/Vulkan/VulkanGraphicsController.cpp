@@ -625,12 +625,15 @@ Plu::PluUUID Plu::VulkanGraphicsController::CreateRenderTarget(
     ThreadCreationLock lock(ctx);
     UInt32 infoChannels = 0;
     PLU_CORE_ASSERT(renderTargetInfo->Type != RenderTargetType::DEPTH, "Depth Render Target not supported yet!")
+    VkFormat renderTargetFormat;
     switch (renderTargetInfo->Type) {
         case RenderTargetType::COLOR1:
+            renderTargetFormat = VK_FORMAT_R8_UNORM;
             infoChannels = 1;
             break;
         case RenderTargetType::COLOR3:
-            infoChannels = 3;
+            renderTargetFormat = VK_FORMAT_B8G8R8A8_UNORM;
+            infoChannels = 4;
             break;
         case RenderTargetType::DEPTH:
             infoChannels = -1;
@@ -639,9 +642,9 @@ Plu::PluUUID Plu::VulkanGraphicsController::CreateRenderTarget(
     TOwningPointer<ImageInfo> imageInfo = ImageInfo::CreateEmpty(renderTargetInfo->Width, renderTargetInfo->Height, infoChannels);
     TUsePointer<TextureImage> image = mAppInfo->AppObjectManager->CreateObjectForThread<TextureImage>(lock,
         imageInfo,
-        SwapchainImageFormat,
+        renderTargetFormat,
         VK_IMAGE_TILING_OPTIMAL,
-        VK_IMAGE_USAGE_COLOR_ATTACHMENT_BIT,
+        VK_IMAGE_USAGE_COLOR_ATTACHMENT_BIT | VK_IMAGE_USAGE_TRANSFER_DST_BIT | VK_IMAGE_USAGE_SAMPLED_BIT,
         &mPluVkContext
     );
     TUsePointer<TextureView> imageView = mAppInfo->AppObjectManager->CreateObjectForThread<TextureView>(lock,
@@ -929,26 +932,29 @@ void Plu::VulkanGraphicsController::ResizeRenderTargetImpl(PluUUID uuid, IVec2)
         PLU_CORE_ERROR("Something went seriously wrong!");
         return;
     }
+    VkFormat oldFormat = image->GetImageFormat();
     TUsePointer<ImageInfo> imageInfo = image->GetInfo();
     mAppInfo->AppObjectManager->DestroyObject(view->GetObjectHandle());
     mAppInfo->AppObjectManager->DestroyObject(image->GetObjectHandle());
+    mTargetsImages.Remove(uuid);
+    mTargetsViews.Remove(uuid);
 
     EngineObjectHandle imageH = mAppInfo->AppObjectManager->CreateObject<TextureImage>(
         imageInfo,
-        SwapchainImageFormat,
+        oldFormat,
         VK_IMAGE_TILING_OPTIMAL,
-        VK_IMAGE_USAGE_COLOR_ATTACHMENT_BIT,
+        VK_IMAGE_USAGE_COLOR_ATTACHMENT_BIT | VK_IMAGE_USAGE_TRANSFER_DST_BIT | VK_IMAGE_USAGE_SAMPLED_BIT,
         &mPluVkContext
     );
+    image = mAppInfo->AppObjectManager->GetObjectAsUser<TextureImage>(imageH);
     EngineObjectHandle viewH = mAppInfo->AppObjectManager->CreateObject<TextureView>(
         image.GetRaw(),
         &mPluVkContext
     );
+    view = mAppInfo->AppObjectManager->GetObjectAsUser<TextureView>(viewH);
+
     mTargetsImages.Insert(uuid, image);
     mTargetsViews.Insert(uuid, view);
-
-    image = mAppInfo->AppObjectManager->GetObjectAsUser<TextureImage>(imageH);
-    view = mAppInfo->AppObjectManager->GetObjectAsUser<TextureView>(viewH);
     PLU_CORE_TRACE("VkAPI Render Target Resized!");
 }
 

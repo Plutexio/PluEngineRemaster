@@ -9,7 +9,12 @@
 
 Plu::TextureImage::TextureImage(TUsePointer<ImageInfo> imageInfo, VkFormat imageFormat, VkImageTiling tiling, VkImageUsageFlags usage, PluVkContext* context) : mContext(context) {
     if (!imageInfo) return;
-    mImageInfo = imageInfo;
+
+    TOwningPointer<ImageInfo> info = CreateOwning<ImageInfo>();
+    *info.GetRaw() = *imageInfo.GetRaw();
+    mImageInfo = info;
+
+
     mImageFormat = imageFormat;
     TOwningPointer<Buffer<UInt8> > stagingBuffer = CreateOwning<Buffer<UInt8> >(
         VK_BUFFER_USAGE_TRANSFER_SRC_BIT,
@@ -49,9 +54,9 @@ Plu::TextureImage::TextureImage(TUsePointer<ImageInfo> imageInfo, VkFormat image
         return;
     }
 
-    TransitionImageLayout(*GetVulkanImage(), VK_FORMAT_R8G8B8A8_SRGB, VK_IMAGE_LAYOUT_UNDEFINED, VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL, mContext);
+    TransitionImageLayout(*GetVulkanImage(), mImageFormat, VK_IMAGE_LAYOUT_UNDEFINED, VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL, mContext);
     CopyBufferToImage(stagingBuffer.GetRaw(), this, mContext);
-    TransitionImageLayout(*GetVulkanImage(), VK_FORMAT_R8G8B8A8_SRGB, VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL, VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL, mContext);
+    TransitionImageLayout(*GetVulkanImage(), mImageFormat, VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL, VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL, mContext);
 }
 
 Plu::TextureImage::~TextureImage() {

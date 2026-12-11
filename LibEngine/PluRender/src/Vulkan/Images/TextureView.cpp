@@ -10,6 +10,11 @@ Plu::TextureView::TextureView(TextureImage *textureImage, PluVkContext* context)
 Plu::TextureView::TextureView(VkImage image, VkFormat format, PluVkContext* context) {
     mContext = context;
 
+    if (!image) {
+        PLU_CORE_ERROR("Invalid texture for TextureView!");
+        return;
+    }
+
     VkImageViewCreateInfo viewCreateInfo{};
     viewCreateInfo.sType = VK_STRUCTURE_TYPE_IMAGE_VIEW_CREATE_INFO;
     viewCreateInfo.viewType = VK_IMAGE_VIEW_TYPE_2D;

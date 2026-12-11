@@ -19,7 +19,7 @@ namespace Plu
     private:
         VkImage mImage = nullptr;
         VmaAllocation mImageAllocation = nullptr;
-        TUsePointer<ImageInfo> mImageInfo;
+        TOwningPointer<ImageInfo> mImageInfo;
         PluVkContext* mContext = nullptr;
 
         VkFormat mImageFormat;
