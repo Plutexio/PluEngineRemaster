@@ -8,7 +8,10 @@
 #include "PluBase/Log.h"
 #include "PluEngine/Platform/Window.h"
 #include "PluEngine/Timer.h"
+#include "PluEngine/Core/Objects/EngineObjectManager.h"
+#include "PluEngine/Vulkan/Images/TextureSampler.h"
 #include "PluEngine/Vulkan/Utils/SingleTimCommands.h"
+#include "PluEngine/Vulkan/VulkanGraphicsController.h"
 
 namespace
 {
@@ -27,6 +30,10 @@ Plu::VulkanImGuiRendererBackend::VulkanImGuiRendererBackend(PluVkContext* contex
     : mContext(context), mFormat(format)
 {
     CreateSharedDescriptorPool();
+    CreateTextureSetLayout();
+
+    ThreadObjectCreationContext ctx(GetMainThreadId());
+    ThreadCreationLock lock(ctx);
 }
 
 Plu::VulkanImGuiRendererBackend::~VulkanImGuiRendererBackend()
@@ -54,6 +61,29 @@ void Plu::VulkanImGuiRendererBackend::CreateSharedDescriptorPool()
     if (vkCreateDescriptorPool(mContext->LogicalDevice, &poolCreateInfo, nullptr, &mSharedDescriptorPool) != VK_SUCCESS) {
         throw std::runtime_error("ImGui descriptor pool creation");
     }
+}
+
+void Plu::VulkanImGuiRendererBackend::CreateTextureSetLayout()
+{
+    VkDescriptorBindingFlags bindingFlags = VK_DESCRIPTOR_BINDING_VARIABLE_DESCRIPTOR_COUNT_BIT;
+
+    VkDescriptorSetLayoutBindingFlagsCreateInfo flagsInfo{};
+    flagsInfo.sType = VK_STRUCTURE_TYPE_DESCRIPTOR_SET_LAYOUT_BINDING_FLAGS_CREATE_INFO;
+    flagsInfo.bindingCount = 1;
+    flagsInfo.pBindingFlags = &bindingFlags;
+
+    VkDescriptorSetLayoutBinding binding{};
+    binding.binding = 0;
+    binding.descriptorType = VK_DESCRIPTOR_TYPE_SAMPLED_IMAGE;
+    binding.descriptorCount = 1;
+    binding.stageFlags = VK_SHADER_STAGE_FRAGMENT_BIT;
+
+    VkDescriptorSetLayoutCreateInfo layoutCreateInfo{};
+    layoutCreateInfo.sType = VK_STRUCTURE_TYPE_DESCRIPTOR_SET_LAYOUT_CREATE_INFO;
+    layoutCreateInfo.pNext = &flagsInfo;
+    layoutCreateInfo.bindingCount = 1;
+    layoutCreateInfo.pBindings = &binding;
+    vkCreateDescriptorSetLayout(mContext->LogicalDevice, &layoutCreateInfo, nullptr, &mDescriptorSetLayout);
 }
 
 bool Plu::VulkanImGuiRendererBackend::InitForWindow(const TUsePointer<IWindow>& window)
@@ -134,4 +164,38 @@ void Plu::VulkanImGuiRendererBackend::RecordWindow(UInt32 windowID, VkCommandBuf
     ImGui::SetCurrentContext(previousContext);
 
     DiscardDrawData(windowID);
+}
+
+ImTextureID Plu::VulkanImGuiRendererBackend::CreateTextureForImGui(VkImageView view)
+{
+    if (mTextureIDCache.Contains(view)) {
+        return mTextureIDCache[view];
+    }
+
+    VkDescriptorSetAllocateInfo descriptorSetAllocateInfo{};
+    descriptorSetAllocateInfo.sType = VK_STRUCTURE_TYPE_DESCRIPTOR_SET_ALLOCATE_INFO;
+    descriptorSetAllocateInfo.descriptorPool = mSharedDescriptorPool;
+    descriptorSetAllocateInfo.descriptorSetCount = 1;
+    descriptorSetAllocateInfo.pSetLayouts = &mDescriptorSetLayout;
+    VkDescriptorSet set;
+    vkAllocateDescriptorSets(mContext->LogicalDevice, &descriptorSetAllocateInfo, &set);
+
+    DynamicArray<VkDescriptorImageInfo> imageInfos;
+    imageInfos.PushBack({nullptr, view, VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL});
+    VkWriteDescriptorSet setWrite{};
+    setWrite.sType = VK_STRUCTURE_TYPE_WRITE_DESCRIPTOR_SET;
+    setWrite.dstSet = set;
+    setWrite.dstBinding = 0;
+    setWrite.descriptorCount = 1;
+    setWrite.descriptorType = VK_DESCRIPTOR_TYPE_SAMPLED_IMAGE;
+    setWrite.pImageInfo = imageInfos.Data();
+    vkUpdateDescriptorSets(mContext->LogicalDevice, 1, &setWrite, 0, nullptr);
+    mTextureIDCache.Insert(view, reinterpret_cast<ImTextureID>(set));
+    PLU_CORE_INFO("VkImGuiBackend TextureID Allocated");
+    return reinterpret_cast<ImTextureID>(set);
+}
+
+void Plu::VulkanImGuiRendererBackend::DestroyTextureForImGui(VkImageView view)
+{
+    mTextureIDCache.Remove(view);
 }

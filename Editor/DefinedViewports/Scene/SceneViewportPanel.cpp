@@ -108,7 +108,8 @@ void Plu::SceneViewportPanel::OnUpdate(float deltaTime)
 			ImGui::SetCursorScreenPos(posAfterTB);
 			ImGui::BeginChild("Viewport", imageSize ,ImGuiChildFlags_Borders);
 			ImVec2 pos = ImGui::GetCursorScreenPos();
-			ImGui::Dummy(imageSize);
+			ImTextureID id = gApplicationInfo->AppGraphicsApiController->GetImGuiTexture(mRenderTargetID);
+			ImGui::Image(id ,imageSize);
 
 			// Sterowanie kamerą tylko gdy kursor jest nad obrazem.
 			if (ImGui::IsMouseHoveringRect(pos, ImVec2(pos.x + imageSize.x, pos.y + imageSize.y))) {

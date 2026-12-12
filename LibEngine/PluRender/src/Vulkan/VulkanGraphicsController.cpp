@@ -651,15 +651,14 @@ Plu::PluUUID Plu::VulkanGraphicsController::CreateRenderTarget(
         image.GetRaw(),
         &mPluVkContext
     );
-    mTargetsImages.Insert(uuid, image);
-    mTargetsViews.Insert(uuid, imageView);
+    mRenderTargets.Insert(uuid, {image, imageView, uuid});
     PLU_CORE_INFO("VkAPI Render Target Created!");
     return uuid;
 }
 
 void Plu::VulkanGraphicsController::ResizeRenderTarget(PluUUID renderTargetUUID, int w, int h)
 {
-    if (!mTargetsImages.Contains(renderTargetUUID)) {
+    if (!mRenderTargets.Contains(renderTargetUUID)) {
         PLU_CORE_ERROR("You dumbass! Provide a valid uuid for render target!");
         return;
     }
@@ -668,6 +667,13 @@ void Plu::VulkanGraphicsController::ResizeRenderTarget(PluUUID renderTargetUUID,
 
 ImTextureID Plu::VulkanGraphicsController::GetImGuiTexture(PluUUIDType renderTarget)
 {
+    if (!mRenderTargets.Contains(renderTarget)) {
+        PLU_CORE_ERROR("Invalid Render Target UUID!");
+        return ImTextureID_Invalid;
+    }
+    RenderTargetVkImpl impl;
+    mRenderTargets.Find(renderTarget, impl);
+    return mImGuiRendererBackend->CreateTextureForImGui(*impl.View->GetVulkanImageView());
 }
 
 bool Plu::VulkanGraphicsController::IsMeshLoaded(TUsePointer<StaticMesh> staticMesh)
@@ -688,8 +694,10 @@ void Plu::VulkanGraphicsController::RenderView(Plu::RenderView *renderView)
     }
     TUsePointer<TextureImage> image;
     TUsePointer<TextureView> view;
-    mTargetsImages.Find(renderView->TargetID, image);
-    mTargetsViews.Find(renderView->TargetID, view);
+    RenderTargetVkImpl targetImpl;
+    mRenderTargets.Find(renderView->TargetID, targetImpl);
+    image = targetImpl.Image;
+    view = targetImpl.View;
     if (!image || !view || *image->GetVulkanImage() == nullptr) {
         PLU_CORE_ERROR("Invalid Image for Rendering!");
         return;
@@ -713,7 +721,7 @@ void Plu::VulkanGraphicsController::RenderView(Plu::RenderView *renderView)
     barrierDependencyInfo.pImageMemoryBarriers = outputBarriers.Data();
     vkCmdPipelineBarrier2(mCommandBuffers[mCurrentFrame], &barrierDependencyInfo);
 
-    Vec3 backColor = Vec3(0);
+    Vec3 backColor = Vec3(0,0,0);
     VkClearValue clearColor = {backColor.r, backColor.g, backColor.b, 1.0f};
 
     VkRenderingAttachmentInfo colorAttachment{};
@@ -758,10 +766,10 @@ void Plu::VulkanGraphicsController::RenderView(Plu::RenderView *renderView)
     barrierPresent.sType = VK_STRUCTURE_TYPE_IMAGE_MEMORY_BARRIER_2;
     barrierPresent.srcStageMask = VK_PIPELINE_STAGE_2_COLOR_ATTACHMENT_OUTPUT_BIT;
     barrierPresent.srcAccessMask = VK_ACCESS_2_COLOR_ATTACHMENT_WRITE_BIT;
-    barrierPresent.dstStageMask = VK_PIPELINE_STAGE_2_BOTTOM_OF_PIPE_BIT;
-    barrierPresent.dstAccessMask = 0;
+    barrierPresent.dstStageMask = VK_PIPELINE_STAGE_2_FRAGMENT_SHADER_BIT;
+    barrierPresent.dstAccessMask = VK_ACCESS_2_SHADER_SAMPLED_READ_BIT;
     barrierPresent.oldLayout = VK_IMAGE_LAYOUT_COLOR_ATTACHMENT_OPTIMAL;
-    barrierPresent.newLayout = VK_IMAGE_LAYOUT_PRESENT_SRC_KHR;
+    barrierPresent.newLayout = VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL;
     barrierPresent.image = *image->GetVulkanImage();
     barrierPresent.subresourceRange = {.aspectMask = VK_IMAGE_ASPECT_COLOR_BIT, .levelCount = 1, .layerCount = 1 };
 
@@ -929,22 +937,25 @@ void Plu::VulkanGraphicsController::RenderWindow(UInt32 window, UInt32 imageIdx)
     vkCmdPipelineBarrier2(mCommandBuffers[mCurrentFrame], &barrierPresentDependencyInfo);
 }
 
-void Plu::VulkanGraphicsController::ResizeRenderTargetImpl(PluUUID uuid, IVec2)
+void Plu::VulkanGraphicsController::ResizeRenderTargetImpl(PluUUID uuid, IVec2 size)
 {
     TUsePointer<TextureImage> image;
     TUsePointer<TextureView> view;
-    if (!mTargetsImages.Find(uuid, image) || !mTargetsViews.Find(uuid, view)) {
+    RenderTargetVkImpl targetImpl;
+    if (!mRenderTargets.Find(uuid, targetImpl)) {
         PLU_CORE_ERROR("Something went seriously wrong!");
         return;
     }
+    view = targetImpl.View;
+    image = targetImpl.Image;
+    mImGuiRendererBackend->DestroyTextureForImGui(*view->GetVulkanImageView());
     VkFormat oldFormat = image->GetImageFormat();
-    TOwningPointer<ImageInfo> imageInfo = image->GetInfoAsOwner();
     mAppInfo->AppObjectManager->DestroyObject(view->GetObjectHandle());
     mAppInfo->AppObjectManager->DestroyObject(image->GetObjectHandle());
-    mTargetsImages.Remove(uuid);
-    mTargetsViews.Remove(uuid);
+    mRenderTargets.Remove(uuid);
     image = nullptr;
     view = nullptr;
+    TOwningPointer<ImageInfo> imageInfo = ImageInfo::CreateEmpty(size.x, size.y, 4);
 
     EngineObjectHandle imageH = mAppInfo->AppObjectManager->CreateObject<TextureImage>(
         imageInfo,
@@ -960,8 +971,7 @@ void Plu::VulkanGraphicsController::ResizeRenderTargetImpl(PluUUID uuid, IVec2)
     );
     view = mAppInfo->AppObjectManager->GetObjectAsUser<TextureView>(viewH);
 
-    mTargetsImages.Insert(uuid, image);
-    mTargetsViews.Insert(uuid, view);
+    mRenderTargets.Insert(uuid, {image, view, uuid});
     PLU_CORE_TRACE("VkAPI Render Target Resized!");
 }
 
@@ -1095,14 +1105,11 @@ void Plu::VulkanGraphicsController::Shutdown()
 {
     if (mPluVkContext.LogicalDevice) WaitDeviceIdle(&mPluVkContext);
 
-    mTargetsViews.ForEach([this](UInt64 idx, TUsePointer<TextureView> img) {
-        mAppInfo->AppObjectManager->DestroyObject(img->GetObjectHandle());
+    mRenderTargets.ForEach([this](UInt64 idx, RenderTargetVkImpl img) {
+        mAppInfo->AppObjectManager->DestroyObject(img.View->GetObjectHandle());
+        mAppInfo->AppObjectManager->DestroyObject(img.Image->GetObjectHandle());
     });
-    mTargetsImages.ForEach([this](UInt64 idx, TUsePointer<TextureImage> img) {
-        mAppInfo->AppObjectManager->DestroyObject(img->GetObjectHandle());
-    });
-    mTargetsImages.Clear();
-    mTargetsViews.Clear();
+    mRenderTargets.Clear();
 
     CleanupAfterWindow(mAppInfo->AppWindow);
     mShaders.ForEach([this](auto idx, const auto& shader) {

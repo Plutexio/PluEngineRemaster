@@ -35,6 +35,13 @@ namespace Plu
         Integrated
     };
 
+    struct RenderTargetVkImpl
+    {
+        TUsePointer<TextureImage> Image;
+        TUsePointer<TextureView> View;
+        PluUUID Uuid;
+    };
+
     PLU_CLASS()
     class PLURENDER_API VulkanGraphicsController final : public GraphicsApiController
     {
@@ -65,8 +72,7 @@ namespace Plu
         ConcurrentHashMap<PluUUIDType, std::pair<TOwningPointer<IndexBuffer>, TOwningPointer<VertexBuffer>>> mMeshesBuffers;
 
         //Render Targets
-        ConcurrentHashMap<PluUUIDType, TUsePointer<TextureView>> mTargetsViews;
-        ConcurrentHashMap<PluUUIDType, TUsePointer<TextureImage>> mTargetsImages;
+        ConcurrentHashMap<PluUUIDType, RenderTargetVkImpl> mRenderTargets;
         std::atomic<PluUUIDType> mCurrentRenderTargetID = 1;
         ConcurrentArray<std::pair<PluUUIDType, IVec2>> mTargetsToResize;
 
@@ -98,7 +104,7 @@ namespace Plu
         //Internals
         void LoadShaderInternal(const TUsePointer<Shader>& shader, bool lockMutex);
         void RenderWindow(UInt32 window, UInt32 imageIdx);
-        void ResizeRenderTargetImpl(PluUUID uuid, IVec2);
+        void ResizeRenderTargetImpl(PluUUID uuid, IVec2 size);
 
         //Cleanup
         void DestroyPipeline(bool lockMutex);
@@ -116,9 +122,7 @@ namespace Plu
         String APIShaderLangName() override;
 
         void LoadShader(TUsePointer<Shader> shader) override;
-
         void LoadMesh(TUsePointer<StaticMesh> staticMesh) override;
-
         void LoadMesh(TUsePointer<SkeletalMesh> skeletalMesh) override;
 
         PluUUID CreateRenderTarget(RenderTargetInfo *renderTargetInfo) override;
@@ -134,8 +138,9 @@ namespace Plu
         void HandleWindowResize(TUsePointer<IWindow> window) override;
 
         TOwningPointer<IImGuiRendererBackend> CreateImGuiRendererBackend() override;
-
         void RequestPipelineRebuild();
+
+
 
         void Init(TUsePointer<SceneRenderer> sceneRenderer) override;
         void OnUpdate(float deltaTime) override;

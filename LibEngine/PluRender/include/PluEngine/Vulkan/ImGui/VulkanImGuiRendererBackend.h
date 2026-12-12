@@ -9,16 +9,24 @@ struct ImDrawData;
 
 namespace Plu
 {
+    class VulkanGraphicsController;
+    struct ApplicationInfo;
+    class TextureSampler;
+
     class PLURENDER_API VulkanImGuiRendererBackend final : public IImGuiRendererBackend
     {
     private:
         PluVkContext* mContext = nullptr;
         VkFormat mFormat;
         VkDescriptorPool mSharedDescriptorPool = VK_NULL_HANDLE;
+        VkDescriptorSetLayout mDescriptorSetLayout = nullptr;
         UInt32 mContextsCreatedThisSession = 0;
         HashMap<UInt32, ImGuiContext*> mContextsWithUndrawnData;
 
+        HashMap<VkImageView, ImTextureID> mTextureIDCache;
+
         void CreateSharedDescriptorPool();
+        void CreateTextureSetLayout();
     public:
         static constexpr UInt32 kMaxImGuiContextsPerSession = 1024;
 
@@ -34,6 +42,9 @@ namespace Plu
         static bool WillDestroyTextures(const ImDrawData& drawData);
 
         void RecordWindow(UInt32 windowID, VkCommandBuffer commandBuffer);
+
+        ImTextureID CreateTextureForImGui(VkImageView view);
+        void DestroyTextureForImGui(VkImageView view);
     };
 }
 
