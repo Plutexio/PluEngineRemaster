@@ -5,6 +5,7 @@
 #ifndef PLUENGINE_RENDERGPUSTATSPANEL_H
 #define PLUENGINE_RENDERGPUSTATSPANEL_H
 #include "Panels/EditorPanel.h"
+#include "PluEngine/Vulkan/VulkanValidationSettings.h"
 #include "RenderGpuStatsPanel.generated.h"
 
 namespace Plu
@@ -13,6 +14,10 @@ namespace Plu
 	class RenderGpuStatsPanel : public EditorPanel
 	{
 		REFLECTION_BODY_RENDERGPUSTATSPANEL()
+	private:
+		VulkanValidationSettings mValidationSettings;
+
+		void DrawVulkanValidationSection();
 	public:
 		using EditorPanel::EditorPanel;
 

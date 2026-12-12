@@ -7,7 +7,10 @@
 
 #include "PluEngine/Render/GraphicsAPIController.h"
 #include "PluEngine/Vulkan/CoreVk.h"
+#include "PluEngine/Vulkan/VulkanValidationSettings.h"
 #include "VulkanGraphicsController.generated.h"
+#include "Buffers/Buffer.h"
+#include "Buffers/PushConstantsBuffer.h"
 #include "PluSTL/Concurrent/ConcurrentArray.h"
 #include "PluSTL/Concurrent/ConcurrentHashSet.h"
 
@@ -47,9 +50,11 @@ namespace Plu
         REFLECTION_BODY_VULKANGRAPHICSCONTROLLER()
     private:
         PluVkContext mPluVkContext = {};
+        VulkanValidationSettings mValidationSettings;
 
         StaticArray<VkCommandBuffer, FramesInFlight> mCommandBuffers = {};
         StaticArray<VkFence, FramesInFlight> mInFlightFences = {};
+        StaticArray<TOwningPointer<PushConstantsBuffer<ShaderFrameData>>, FramesInFlight> mFrameData = {};
 
         ConcurrentHashSet<UInt32> mHandledWindows;
 
@@ -81,6 +86,8 @@ namespace Plu
         std::mutex mSwapchainMutex;
 
         void CreateInstance();
+        void CreateDebugMessenger(const VkDebugUtilsMessengerCreateInfoEXT& createInfo);
+        void DestroyDebugMessenger();
         void ChoosePhysicalDevice(PhysicalDevicePreference preference);
         void CreateLogicalDeviceAndQueues();
         void CreateAllocator();
@@ -96,6 +103,7 @@ namespace Plu
         void CreateDescriptorPool();
         void CreateDescriptorSetLayout();
         void AllocateDescriptorSet();
+        void PrepareShaderData();
 
         void CreateCommandPool();
         void AllocateCommandBuffers();

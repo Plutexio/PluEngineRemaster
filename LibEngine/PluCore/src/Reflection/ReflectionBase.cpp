@@ -339,7 +339,8 @@ namespace Plu
 	{
 		DynamicArray<TypeInfo*> parents;
 		GatherAllParentTypes(this, &parents);
-		return parents.All([&potentialParents](TypeInfo* info) -> bool {
+		parents.PushBack(this);
+		return parents.Any([&potentialParents](TypeInfo* info) -> bool {
 			return potentialParents.Contains(info);
 		});
 	}

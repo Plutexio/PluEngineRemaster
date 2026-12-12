@@ -80,7 +80,7 @@ void Plu::VulkanImGuiRendererBackend::CreateTextureSetLayout()
 
     VkDescriptorSetLayoutCreateInfo layoutCreateInfo{};
     layoutCreateInfo.sType = VK_STRUCTURE_TYPE_DESCRIPTOR_SET_LAYOUT_CREATE_INFO;
-    layoutCreateInfo.pNext = &flagsInfo;
+    //layoutCreateInfo.pNext = &flagsInfo;
     layoutCreateInfo.bindingCount = 1;
     layoutCreateInfo.pBindings = &binding;
     vkCreateDescriptorSetLayout(mContext->LogicalDevice, &layoutCreateInfo, nullptr, &mDescriptorSetLayout);
@@ -177,6 +177,7 @@ ImTextureID Plu::VulkanImGuiRendererBackend::CreateTextureForImGui(VkImageView v
     descriptorSetAllocateInfo.descriptorPool = mSharedDescriptorPool;
     descriptorSetAllocateInfo.descriptorSetCount = 1;
     descriptorSetAllocateInfo.pSetLayouts = &mDescriptorSetLayout;
+
     VkDescriptorSet set;
     vkAllocateDescriptorSets(mContext->LogicalDevice, &descriptorSetAllocateInfo, &set);
 

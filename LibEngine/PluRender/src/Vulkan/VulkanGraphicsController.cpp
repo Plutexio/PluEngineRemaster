@@ -28,27 +28,210 @@
 #include "PluEngine/Vulkan/ImGui/VulkanImGuiRendererBackend.h"
 #include "PluEngine/Vulkan/Utils/SingleTimCommands.h"
 
+#include <cstring>
+
+
+namespace
+{
+    constexpr const char* kVulkanValidationLayerName = "VK_LAYER_KHRONOS_validation";
+
+    bool IsVulkanInstanceLayerAvailable(const char* layerName)
+    {
+        UInt32 layerCount = 0;
+        vkEnumerateInstanceLayerProperties(&layerCount, nullptr);
+        DynamicArray<VkLayerProperties> layers;
+        layers.Resize(layerCount);
+        vkEnumerateInstanceLayerProperties(&layerCount, layers.Data());
+        for (const VkLayerProperties& layer : layers) {
+            if (std::strcmp(layer.layerName, layerName) == 0) return true;
+        }
+        return false;
+    }
+
+    bool IsVulkanInstanceExtensionAvailable(const char* extensionName, const char* providingLayer = nullptr)
+    {
+        UInt32 extensionCount = 0;
+        vkEnumerateInstanceExtensionProperties(providingLayer, &extensionCount, nullptr);
+        DynamicArray<VkExtensionProperties> extensions;
+        extensions.Resize(extensionCount);
+        vkEnumerateInstanceExtensionProperties(providingLayer, &extensionCount, extensions.Data());
+        for (const VkExtensionProperties& extension : extensions) {
+            if (std::strcmp(extension.extensionName, extensionName) == 0) return true;
+        }
+        return false;
+    }
+
+    const char* VulkanDebugMessageTypeName(VkDebugUtilsMessageTypeFlagsEXT types)
+    {
+        if (types & VK_DEBUG_UTILS_MESSAGE_TYPE_VALIDATION_BIT_EXT) return "Validation";
+        if (types & VK_DEBUG_UTILS_MESSAGE_TYPE_PERFORMANCE_BIT_EXT) return "Performance";
+        if (types & VK_DEBUG_UTILS_MESSAGE_TYPE_DEVICE_ADDRESS_BINDING_BIT_EXT) return "DeviceAddressBinding";
+        return "General";
+    }
+
+    VKAPI_ATTR VkBool32 VKAPI_CALL VulkanDebugCallback(
+        VkDebugUtilsMessageSeverityFlagBitsEXT severity,
+        VkDebugUtilsMessageTypeFlagsEXT types,
+        const VkDebugUtilsMessengerCallbackDataEXT* callbackData,
+        void* userData)
+    {
+        const char* typeName = VulkanDebugMessageTypeName(types);
+        const char* messageId = callbackData->pMessageIdName ? callbackData->pMessageIdName : "-";
+        const char* message = callbackData->pMessage ? callbackData->pMessage : "";
+
+        if (severity & VK_DEBUG_UTILS_MESSAGE_SEVERITY_ERROR_BIT_EXT) {
+            PLU_CORE_ERROR("VkDebug [{}] {}: {}", typeName, messageId, message);
+            const auto* settings = static_cast<const Plu::VulkanValidationSettings*>(userData);
+            if (settings && settings->BreakOnError) {
+                PLU_DEBUGBREAK();
+            }
+        } else if (severity & VK_DEBUG_UTILS_MESSAGE_SEVERITY_WARNING_BIT_EXT) {
+            PLU_CORE_WARN("VkDebug [{}] {}: {}", typeName, messageId, message);
+        } else {
+            PLU_CORE_TRACE("VkDebug [{}] {}: {}", typeName, messageId, message);
+        }
+        return VK_FALSE;
+    }
+
+    VkDebugUtilsMessengerCreateInfoEXT MakeVulkanDebugMessengerCreateInfo(const Plu::VulkanValidationSettings* settings)
+    {
+        VkDebugUtilsMessengerCreateInfoEXT createInfo = {};
+        createInfo.sType = VK_STRUCTURE_TYPE_DEBUG_UTILS_MESSENGER_CREATE_INFO_EXT;
+        createInfo.messageSeverity = VK_DEBUG_UTILS_MESSAGE_SEVERITY_WARNING_BIT_EXT
+            | VK_DEBUG_UTILS_MESSAGE_SEVERITY_ERROR_BIT_EXT;
+        createInfo.messageType = VK_DEBUG_UTILS_MESSAGE_TYPE_GENERAL_BIT_EXT
+            | VK_DEBUG_UTILS_MESSAGE_TYPE_VALIDATION_BIT_EXT
+            | VK_DEBUG_UTILS_MESSAGE_TYPE_PERFORMANCE_BIT_EXT;
+        createInfo.pfnUserCallback = VulkanDebugCallback;
+        createInfo.pUserData = const_cast<Plu::VulkanValidationSettings*>(settings);
+        return createInfo;
+    }
+}
 
 void Plu::VulkanGraphicsController::CreateInstance()
 {
+    PLU_PROFILE_SCOPE("VkAPI::CreateInstance");
+
     VkApplicationInfo appInfo = {};
     appInfo.pApplicationName = "Vulkan Test";
     appInfo.applicationVersion = VK_MAKE_VERSION(1, 0, 0);
     appInfo.apiVersion = VK_API_VERSION_1_3;
     appInfo.sType = VK_STRUCTURE_TYPE_APPLICATION_INFO;
 
-    VkInstanceCreateInfo createInfo = {};
-    const DynamicArray<const char*> extensions = mAppInfo->AppPlatform->GetRequiredVulkanInstanceExtensions();
+    mValidationSettings = VulkanValidationSettings::Load();
 
+    DynamicArray<const char*> extensions = mAppInfo->AppPlatform->GetRequiredVulkanInstanceExtensions();
+    DynamicArray<const char*> layers;
+
+    bool enableValidation = false;
+    if (mValidationSettings.EnableValidation) {
+        enableValidation = IsVulkanInstanceLayerAvailable(kVulkanValidationLayerName);
+        if (enableValidation) {
+            layers.PushBack(kVulkanValidationLayerName);
+        } else {
+            PLU_CORE_WARN("VkAPI {} is not installed, Vulkan validation is disabled", kVulkanValidationLayerName);
+        }
+    }
+
+    const bool enableDebugUtils = enableValidation
+        && (IsVulkanInstanceExtensionAvailable(VK_EXT_DEBUG_UTILS_EXTENSION_NAME)
+            || IsVulkanInstanceExtensionAvailable(VK_EXT_DEBUG_UTILS_EXTENSION_NAME, kVulkanValidationLayerName));
+    if (enableDebugUtils) {
+        extensions.PushBack(VK_EXT_DEBUG_UTILS_EXTENSION_NAME);
+    }
+
+    DynamicArray<VkValidationFeatureEnableEXT> enabledValidationFeatures;
+    if (enableValidation) {
+        if (mValidationSettings.SynchronizationValidation) {
+            enabledValidationFeatures.PushBack(VK_VALIDATION_FEATURE_ENABLE_SYNCHRONIZATION_VALIDATION_EXT);
+        }
+        if (mValidationSettings.BestPractices) {
+            enabledValidationFeatures.PushBack(VK_VALIDATION_FEATURE_ENABLE_BEST_PRACTICES_EXT);
+        }
+    }
+
+    bool enableValidationFeatures = false;
+    if (!enabledValidationFeatures.IsEmpty()) {
+        enableValidationFeatures = IsVulkanInstanceExtensionAvailable(VK_EXT_VALIDATION_FEATURES_EXTENSION_NAME, kVulkanValidationLayerName);
+        if (enableValidationFeatures) {
+            extensions.PushBack(VK_EXT_VALIDATION_FEATURES_EXTENSION_NAME);
+        } else {
+            PLU_CORE_WARN("VkAPI {} is not available, synchronization and best practices validation are disabled",
+                VK_EXT_VALIDATION_FEATURES_EXTENSION_NAME);
+        }
+    }
+
+    VkDebugUtilsMessengerCreateInfoEXT debugMessengerCreateInfo = MakeVulkanDebugMessengerCreateInfo(&mValidationSettings);
+
+    VkValidationFeaturesEXT validationFeatures = {};
+    validationFeatures.sType = VK_STRUCTURE_TYPE_VALIDATION_FEATURES_EXT;
+    validationFeatures.enabledValidationFeatureCount = static_cast<UInt32>(enabledValidationFeatures.Size());
+    validationFeatures.pEnabledValidationFeatures = enabledValidationFeatures.Data();
+
+    const void* instancePNext = nullptr;
+    if (enableDebugUtils) {
+        debugMessengerCreateInfo.pNext = instancePNext;
+        instancePNext = &debugMessengerCreateInfo;
+    }
+    if (enableValidationFeatures) {
+        validationFeatures.pNext = instancePNext;
+        instancePNext = &validationFeatures;
+    }
+
+    VkInstanceCreateInfo createInfo = {};
     createInfo.sType = VK_STRUCTURE_TYPE_INSTANCE_CREATE_INFO;
+    createInfo.pNext = instancePNext;
     createInfo.pApplicationInfo = &appInfo;
     createInfo.enabledExtensionCount = static_cast<UInt32>(extensions.Size());
     createInfo.ppEnabledExtensionNames = extensions.Data();
+    createInfo.enabledLayerCount = static_cast<UInt32>(layers.Size());
+    createInfo.ppEnabledLayerNames = layers.Data();
 
     VkResult res = vkCreateInstance(&createInfo, nullptr, &mPluVkContext.Instance);
     if (res != VK_SUCCESS) {
+        PLU_CORE_ERROR("VkAPI vkCreateInstance failed with VkResult {}", static_cast<Int32>(res));
         throw std::runtime_error("Vk Instance Creation");
     }
+
+    if (enableValidation) {
+        PLU_CORE_INFO("VkAPI Vulkan validation enabled (synchronization: {}, best practices: {})",
+            enableValidationFeatures && mValidationSettings.SynchronizationValidation,
+            enableValidationFeatures && mValidationSettings.BestPractices);
+    }
+
+    if (enableDebugUtils) {
+        debugMessengerCreateInfo.pNext = nullptr;
+        CreateDebugMessenger(debugMessengerCreateInfo);
+    }
+}
+
+void Plu::VulkanGraphicsController::CreateDebugMessenger(const VkDebugUtilsMessengerCreateInfoEXT& createInfo)
+{
+    const auto createMessenger = reinterpret_cast<PFN_vkCreateDebugUtilsMessengerEXT>(
+        vkGetInstanceProcAddr(mPluVkContext.Instance, "vkCreateDebugUtilsMessengerEXT"));
+    if (!createMessenger) {
+        PLU_CORE_WARN("VkAPI vkCreateDebugUtilsMessengerEXT is not available, Vulkan debug messages are not logged");
+        return;
+    }
+
+    const VkResult res = createMessenger(mPluVkContext.Instance, &createInfo, nullptr, &mPluVkContext.DebugMessenger);
+    if (res != VK_SUCCESS) {
+        PLU_CORE_WARN("VkAPI vkCreateDebugUtilsMessengerEXT failed with VkResult {}", static_cast<Int32>(res));
+        mPluVkContext.DebugMessenger = VK_NULL_HANDLE;
+        return;
+    }
+}
+
+void Plu::VulkanGraphicsController::DestroyDebugMessenger()
+{
+    if (mPluVkContext.DebugMessenger == VK_NULL_HANDLE) return;
+
+    const auto destroyMessenger = reinterpret_cast<PFN_vkDestroyDebugUtilsMessengerEXT>(
+        vkGetInstanceProcAddr(mPluVkContext.Instance, "vkDestroyDebugUtilsMessengerEXT"));
+    if (destroyMessenger) {
+        destroyMessenger(mPluVkContext.Instance, mPluVkContext.DebugMessenger, nullptr);
+    }
+    mPluVkContext.DebugMessenger = VK_NULL_HANDLE;
 }
 
 void Plu::VulkanGraphicsController::ChoosePhysicalDevice(PhysicalDevicePreference preference) {
@@ -474,6 +657,19 @@ void Plu::VulkanGraphicsController::AllocateDescriptorSet()
     vkAllocateDescriptorSets(mPluVkContext.LogicalDevice, &descriptorSetAllocateInfo, &mDescriptorSet);
 }
 
+void Plu::VulkanGraphicsController::PrepareShaderData()
+{
+    ThreadObjectCreationContext context(GetMainThreadId());
+    ThreadCreationLock lock(context);
+    for (int i = 0; i < FramesInFlight; i++) {
+        mFrameData[i] = CreateOwningForThread<PushConstantsBuffer<ShaderFrameData>>(lock,
+            &mPluVkContext
+        );
+        ShaderFrameData data{};
+        mFrameData[i]->CopyToBuffer(&data);
+    }
+}
+
 void Plu::VulkanGraphicsController::CreateCommandPool()
 {
     VkCommandPoolCreateInfo commandPoolCreateInfo{};
@@ -603,6 +799,8 @@ void Plu::VulkanGraphicsController::LoadMesh(TUsePointer<StaticMesh> staticMesh)
         ThreadCreationLock lock(ctx);
         TOwningPointer<IndexBuffer> indexBuffer = CreateOwningForThread<IndexBuffer>(lock, &staticMesh->StaticMeshData.Indices, &mPluVkContext);
         TOwningPointer<VertexBuffer> vertexBuffer = CreateOwningForThread<VertexBuffer>(lock, &staticMesh->StaticMeshData.Vertices, &mPluVkContext);
+        indexBuffer->UploadData(&staticMesh->StaticMeshData.Indices);
+        vertexBuffer->UploadData(&staticMesh->StaticMeshData.Vertices);
         lock.Release();
         mMeshesBuffers.Insert(staticMesh->Uuid, {std::move(indexBuffer), std::move(vertexBuffer)});
         PLU_CORE_TRACE("VkAPI Static Mesh Loaded!");
@@ -758,6 +956,13 @@ void Plu::VulkanGraphicsController::RenderView(Plu::RenderView *renderView)
     scissor.extent = {image->GetInfo()->GetWidth(),image->GetInfo()->GetHeight()};
     vkCmdSetScissor(mCommandBuffers[mCurrentFrame], 0, 1, &scissor);
 
+    ShaderFrameData frameData;
+    frameData.ProjectionMatrix = renderView->View.Projection;
+    frameData.ViewMatrix = renderView->View.View;
+    frameData.Time = 0;
+    frameData.TimeF = 0.0f;
+    mFrameData[mCurrentFrame]->CopyToBuffer(&frameData);
+
     for (UInt64 i = 0; i < renderView->OpaqueItems.Size(); i++) {
         RenderItem* opaqueItem = &renderView->OpaqueItems[i];
         if (opaqueItem->InstanceCount > 1) {
@@ -778,11 +983,11 @@ void Plu::VulkanGraphicsController::RenderView(Plu::RenderView *renderView)
         VkDeviceSize offsets[] = {0};
         vkCmdBindDescriptorSets(mCommandBuffers[mCurrentFrame], VK_PIPELINE_BIND_POINT_GRAPHICS, mPluVkContext.PipelineLayout, 0,1,&mDescriptorSet,0, nullptr);
         vkCmdBindVertexBuffers(mCommandBuffers[mCurrentFrame], 0,1,vertexBuffer->GetVulkanBuffer(), offsets);
-        vkCmdBindIndexBuffer(mCommandBuffers[mCurrentFrame], *indexBuffer->GetVulkanBuffer(), 0 , VK_INDEX_TYPE_UINT16);
+        vkCmdBindIndexBuffer(mCommandBuffers[mCurrentFrame], *indexBuffer->GetVulkanBuffer(), 0 , VK_INDEX_TYPE_UINT32);
 
         PushConstants pc{};
-        //pc.FrameData = VK_NULL_HANDLE;
         pc.ModelMatrix = Matrix4(1.0f);
+        pc.FrameData = mFrameData[mCurrentFrame]->GetAddress();
 
         vkCmdPushConstants(mCommandBuffers[mCurrentFrame], mPluVkContext.PipelineLayout, VK_SHADER_STAGE_VERTEX_BIT | VK_SHADER_STAGE_FRAGMENT_BIT, 0, sizeof(pc), &pc);
 
@@ -872,6 +1077,7 @@ void Plu::VulkanGraphicsController::Init(TUsePointer<SceneRenderer> sceneRendere
         CreateDescriptorPool();
         CreateDescriptorSetLayout();
         AllocateDescriptorSet();
+        PrepareShaderData();
 
         CreatePipelineLayout();
         CreatePipeline(true);
@@ -1046,29 +1252,46 @@ void Plu::VulkanGraphicsController::OnUpdate(float deltaTime)
         mTargetsToResize.Clear();
     }
 
-    if (mHandledWindows.IsEmpty() || !mIsReadyToRender.load()) return;
+    if (mHandledWindows.IsEmpty() || !mIsReadyToRender.load()) {
+        FinishedRenderScenes();
+        return;
+    }
 
     //Actual render
     vkWaitForFences(mPluVkContext.LogicalDevice, 1, &mInFlightFences[mCurrentFrame], VK_TRUE, std::numeric_limits<UInt64>::max());
 
     DynamicArray<std::pair<UInt32, UInt32>> acquiredImages(mPluVkContext.WindowContexts.Size());
 
-    mHandledWindows.ForEach([this, &acquiredImages](UInt32 data) {
+    UInt64 acquireTimeout = kFrameAcquireTimeoutNs;
+    auto tryAcquireImage = [this, &acquiredImages, &acquireTimeout](UInt32 windowID) {
+        TUsePointer<IWindow> window = mAppInfo->AppWindowsManager->GetWindow(windowID);
+        if (!window || window->IsWindowMinimized()) return;
+        const UInt64 timeout = acquireTimeout;
+        acquireTimeout = 0;
         UInt32 imageIndex;
         VkResult res = vkAcquireNextImageKHR(
-            mPluVkContext.LogicalDevice, mPluVkContext.WindowContexts[data].Swapchain,
-            0,
-            mPluVkContext.WindowContexts[data].ImageAvailableSemaphores[mCurrentFrame],
+            mPluVkContext.LogicalDevice, mPluVkContext.WindowContexts[windowID].Swapchain,
+            timeout,
+            mPluVkContext.WindowContexts[windowID].ImageAvailableSemaphores[mCurrentFrame],
             VK_NULL_HANDLE,
             &imageIndex
         );
         if (res == VK_SUCCESS || res == VK_SUBOPTIMAL_KHR) {
-            acquiredImages.PushBack({data, imageIndex});
+            acquiredImages.PushBack({windowID, imageIndex});
         } else if (res == VK_ERROR_OUT_OF_DATE_KHR) {
-            HandleWindowResize(mAppInfo->AppWindowsManager->GetWindow(data));
+            HandleWindowResize(window);
         }
+    };
+
+    const UInt32 mainWindowID = mAppInfo->AppWindow->GetWindowID();
+    if (mHandledWindows.Contains(mainWindowID)) tryAcquireImage(mainWindowID);
+    mHandledWindows.ForEach([&tryAcquireImage, mainWindowID](UInt32 windowID) {
+        if (windowID != mainWindowID) tryAcquireImage(windowID);
     });
-    if (acquiredImages.IsEmpty()) return;
+    if (acquiredImages.IsEmpty()) {
+        FinishedRenderScenes();
+        return;
+    }
 
     vkResetFences(mPluVkContext.LogicalDevice, 1, &mInFlightFences[mCurrentFrame]);
     vkResetCommandBuffer(mCommandBuffers[mCurrentFrame], 0);
@@ -1082,8 +1305,9 @@ void Plu::VulkanGraphicsController::OnUpdate(float deltaTime)
     }
     mCommandBuffersStarted.store(true, std::memory_order_relaxed);
 
-    HashMap<TUsePointer<SceneWorld>, DynamicArray<std::pair<UInt64,CameraView>>>* viewsToRender = mAppInfo->AppScenesManager->GetViewsToRender();
-    for (std::pair<const TUsePointer<SceneWorld>, DynamicArray<std::pair<UInt64, CameraView>> > scene: *viewsToRender) {
+    HashMap<TUsePointer<SceneWorld>, DynamicArray<std::pair<UInt64, CameraView>>>* viewsToRender = mAppInfo->AppScenesManager->GetViewsToRender();
+    for (std::pair<const TUsePointer<SceneWorld>, DynamicArray<std::pair<UInt64, CameraView>>> scene: *viewsToRender) {
+        if (!scene.first.IsValid()) continue;
         mSceneRenderer->RenderScene(scene.first, &scene.second, deltaTime);
     }
     FinishedRenderScenes();
@@ -1170,4 +1394,5 @@ void Plu::VulkanGraphicsController::Shutdown()
     });
     mMeshesBuffers.Clear();
     DestroyThreadCommandPools(&mPluVkContext);
+    DestroyDebugMessenger();
 }

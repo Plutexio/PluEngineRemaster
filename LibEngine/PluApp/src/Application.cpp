@@ -95,6 +95,7 @@ namespace Plu
 
         constexpr float kIdleHeartbeatSeconds = 0.25f;
         constexpr float kFrameDeltaAfterIdle = 1.0f / 60.0f;
+        constexpr float kMinimizedEventWaitSeconds = 0.1f;
     }
 
     void Application::Run()
@@ -184,6 +185,10 @@ namespace Plu
             }
 
             SetMainThreadDeltaTime(deltaTime);
+            if (mApplicationInfo.AppWindowsManager->AreAllWindowsMinimized()) {
+                PLU_PROFILE_SCOPE("Wait While Minimized");
+                mApplicationInfo.AppPlatform->WaitForEvents(kMinimizedEventWaitSeconds);
+            }
             mApplicationInfo.AppPlatform->PollEvents();
             PLU_PROFILE_SCOPE("Frame");
             mApplicationInfo.AppWindowsManager->ProcessPendingWindows();
@@ -215,20 +220,6 @@ namespace Plu
             if (mGameExitRequested) ProcessGameExitRequest();
             else if (mApplicationInfo.AppScenesManager) mApplicationInfo.AppScenesManager->ProcessPendingConnect();
             mApplicationInfo.AppWindowsManager->ProcessClosingWindows();
-            {
-                PLU_PROFILE_SCOPE("Main Frame Pacing");
-                const float renderFPS = GetRenderThreadFPS();
-                if (renderFPS > 0.0f) {
-                    const float targetFrameTime = (1.0f / renderFPS) * 0.9f;
-                    const float workElapsed = std::chrono::duration<float>(
-                        std::chrono::high_resolution_clock::now() - frameStart).count();
-                    float sleepFor = targetFrameTime - workElapsed;
-                    sleepFor = ClampF(sleepFor, 0.0f, 0.05f);
-                    if (sleepFor > 0.0f) {
-                        std::this_thread::sleep_for(std::chrono::duration<float>(sleepFor));
-                    }
-                }
-            }
 
             exportProfilerIfDue(deltaTime);
         }

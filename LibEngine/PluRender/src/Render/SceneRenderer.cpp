@@ -113,6 +113,7 @@ void Plu::SceneRenderer::RenderScene(TUsePointer<SceneWorld> world, DynamicArray
     SceneRenderInfo* renderInfo = &mSceneRenderInfos[world->GetObjectHandle()];
     for (std::pair<UInt64, TUsePointer<StaticMeshComponent>>& staticMeshComp: renderInfo->mStaticMeshComponents) {
         RenderItem renderItem = {};
+        if (!staticMeshComp.second->GetStaticMesh()) continue;
         renderItem.Mesh = staticMeshComp.second->GetStaticMesh()->Uuid;
         if (!mAppInfo->AppGraphicsApiController->IsMeshLoaded(staticMeshComp.second->GetStaticMesh())) {
             mAppInfo->AppGraphicsApiController->LoadMesh(staticMeshComp.second->GetStaticMesh());

@@ -20,6 +20,7 @@ namespace Plu
 {
     class TextureView;
     static constexpr UInt32 FramesInFlight = 2;
+    static constexpr UInt64 kFrameAcquireTimeoutNs = 100'000'000;
 
     struct PluVkThreadCommandPool
     {
@@ -41,6 +42,7 @@ namespace Plu
     struct PluVkContext
     {
         VkInstance Instance;
+        VkDebugUtilsMessengerEXT DebugMessenger = VK_NULL_HANDLE;
         HashMap<UInt32, PluVkWindowContext> WindowContexts; //Per window ID
         VkPipelineLayout PipelineLayout;
         VkPipeline GraphicsPipeline;

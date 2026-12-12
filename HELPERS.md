@@ -428,6 +428,7 @@ okno główne: manager je zna, ale nigdy nie niszczy — jego zamknięcie kończ
 | `void WindowsManager::RequestCloseWindow(UInt32)` / `bool IsWindowClosing(UInt32)` | Odroczone zamknięcie: okno natychmiast przestaje dostawać klatki, niszczone jest w `ProcessClosingWindows()` po potwierdzeniu render threadu. Okno 0 jest ignorowane. |
 | `TUsePointer<IWindow> WindowsManager::GetWindow(UInt32)` / `GetMainWindow()` / `GetWindows()` / `GetWindowsAmount()` | Wyszukiwanie po id silnika (również wśród okien dopiero zamówionych). |
 | `bool WindowsManager::IsAnyWindowFocused()` | Whether any engine window has focus. Passed to `InputManager::Update()` every frame: without focus everything held is released and the game gets no input. |
+| `bool WindowsManager::AreAllWindowsMinimized()` | True when there is at least one window and all of them are minimized. `Application::Run` then waits for a platform event (at most 0.1 s) instead of spinning: minimized windows are not acquired or rendered by the Vulkan controller, so nothing else paces the loop. |
 | `UInt32 IWindow::GetWindowID()` | **Id silnika** (monotoniczny licznik z `PlutexCreateWindow`), nie id platformy. Okno główne = 0. Id SDL: `SDLWindow::GetSDLWindowID()`. |
 | `IVec2 IWindow::GetWindowPosition()` / `SetWindowPosition(IVec2)` | Pozycja lewego górnego rogu na pulpicie — do zapisu układu okien. |
 | `WindowProperties::Position` / `Resizable` / `InitImGui` | Pozycja (`{-1,-1}` = wyśrodkuj), czy okno da się skalować, czy `WindowsManager` ma mu stworzyć kontekst ImGui. |
@@ -444,6 +445,18 @@ Everything OS-specific that is not a single window lives in `IPlatform` (`Applic
 | `void IPlatform::SpawnConsoleWindow()` | Windows: allocates a console and adds a colour sink to both loggers. No-op on Linux. |
 | `DynamicArray<const char*> IPlatform::GetRequiredVulkanInstanceExtensions()` | Instance extensions the platform's surfaces need (SDL: `SDL_Vulkan_GetInstanceExtensions`; Windows: `VK_KHR_surface` + `VK_KHR_win32_surface`). |
 | `bool IPlatform::GetVulkanPresentationSupport(VkInstance, VkPhysicalDevice, UInt32 queueFamilyIndex)` | Whether a queue family can present to the platform's windows, without a surface (SDL: `SDL_Vulkan_GetPresentationSupport`; Windows: `vkGetPhysicalDeviceWin32PresentationSupportKHR` looked up in `vulkan-1.dll`). `Platform.h` declares `VkInstance` / `VkPhysicalDevice` itself, so the platform layer needs no Vulkan headers. |
+
+### Vulkan validation settings — `PluEngine/Vulkan/VulkanValidationSettings.h`
+
+`VulkanValidationSettings` is a reflected `PLU_STRUCT` read from `VulkanValidationSettings.json` next to the executable when `VulkanGraphicsController::CreateInstance` runs; a missing file is written with the defaults. Changes apply on the next start. Validation messages (warnings and errors, from `VK_EXT_debug_utils`) go to `PLU_CORE_WARN` / `PLU_CORE_ERROR` as `VkDebug [Type] MessageId: text`.
+
+| Symbol | Description |
+|---|---|
+| `bool EnableValidation` | Enables `VK_LAYER_KHRONOS_validation` (when installed) and the debug messenger. Default: on in Debug (`PLU_DEBUG`), off otherwise. |
+| `bool SynchronizationValidation` | `VK_VALIDATION_FEATURE_ENABLE_SYNCHRONIZATION_VALIDATION_EXT` (hazards come as `SYNC-HAZARD-*`). Default on. |
+| `bool BestPractices` | `VK_VALIDATION_FEATURE_ENABLE_BEST_PRACTICES_EXT`. Default off — noisy. |
+| `bool BreakOnError` | `PLU_DEBUGBREAK()` inside the callback on every validation error, so the debugger stops at the offending call. Default off. |
+| `static VulkanValidationSettings Load()` / `bool Save() const` / `static PathW GetJSONPath()` | Read (or create) / write the JSON file. |
 
 ### Vulkan one-time commands and queue access — `PluEngine/Vulkan/Utils/SingleTimCommands.h`
 

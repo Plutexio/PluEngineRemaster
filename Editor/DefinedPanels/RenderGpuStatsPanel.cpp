@@ -25,9 +25,24 @@ Plu::String Plu::RenderGpuStatsPanel::GetPanelName()
 void Plu::RenderGpuStatsPanel::OnUpdate(float deltaTime)
 {
 	if (BeginPanel()) {
-
+		DrawVulkanValidationSection();
 	}
 	EndPanel();
+}
+
+void Plu::RenderGpuStatsPanel::DrawVulkanValidationSection()
+{
+	ImGui::SeparatorText("Vulkan Validation");
+	ImGui::TextDisabled("Saved to VulkanValidationSettings.json, applied on the next start.");
+
+	TypeInfo* settingsType = VulkanValidationSettings::GetStaticClass();
+	for (auto prop : settingsType->Properties) {
+		if (prop->EditorControl(&mValidationSettings, MakeStringForDisplay(prop->PropertyName), settingsType)) {
+			if (!mValidationSettings.Save()) {
+				PLU_CORE_ERROR("Failed to save VulkanValidationSettings.json");
+			}
+		}
+	}
 }
 
 void Plu::RenderGpuStatsPanel::OnHide()
@@ -37,4 +52,5 @@ void Plu::RenderGpuStatsPanel::OnHide()
 void Plu::RenderGpuStatsPanel::OnShow()
 {
 	SetCanClose(true);
+	mValidationSettings = VulkanValidationSettings::Load();
 }

@@ -85,6 +85,15 @@ namespace Plu
         return false;
     }
 
+    bool WindowsManager::AreAllWindowsMinimized() const
+    {
+        if (mWindows.IsEmpty()) return false;
+        for (const TOwningPointer<IWindow>& window : mWindows) {
+            if (!window->IsWindowMinimized()) return false;
+        }
+        return true;
+    }
+
     void WindowsManager::ProcessPendingWindows()
     {
         if (mPendingWindows.IsEmpty()) return;

@@ -88,6 +88,14 @@ namespace Plu
             vmaFlushAllocation(mContext->Allocator, mBufferAllocation, 0, VK_WHOLE_SIZE);
         }
 
+        VkDeviceAddress GetAddress() const
+        {
+            VkBufferDeviceAddressInfo info = {};
+            info.buffer = mBuffer;
+            info.sType = VK_STRUCTURE_TYPE_BUFFER_DEVICE_ADDRESS_INFO;
+            return vkGetBufferDeviceAddress(mContext->LogicalDevice, &info);
+        }
+
         VkBuffer* GetVulkanBuffer()
         {
             return &mBuffer;

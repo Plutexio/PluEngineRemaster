@@ -10,9 +10,8 @@
 namespace Plu
 {
     template<typename T>
-    class PushConstantsBuffer : Plu::Buffer<T>
+    class PushConstantsBuffer : public Buffer<T>
     {
-        VkDeviceAddress mDeviceAddress;
     public:
         PushConstantsBuffer(PluVkContext* context)
         : Buffer<T>(
@@ -22,21 +21,14 @@ namespace Plu
             context
         )
         {
-            VkBufferDeviceAddressInfo bufferDeviceAddressInfo{};
-            bufferDeviceAddressInfo.sType = VK_STRUCTURE_TYPE_BUFFER_DEVICE_ADDRESS_INFO;
-            bufferDeviceAddressInfo.buffer = *this->GetVulkanBuffer();
-            mDeviceAddress = vkGetBufferDeviceAddress(this->mContext->LogicalDevice, &bufferDeviceAddressInfo);
         }
         ~PushConstantsBuffer() override = default;
-
-        [[nodiscard]] VkDeviceAddress* GetDeviceAddress() {
-            return &mDeviceAddress;
-        }
 
         void CopyToBuffer(T* data) {
             void* mapped = this->MapBuffer();
             memcpy(mapped, data, this->GetSizeInBytes());
             this->UnmapBuffer();
+            this->FlushBuffer();
         }
     };
 }

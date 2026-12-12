@@ -75,6 +75,8 @@ namespace Plu
 
         // True when any engine window currently holds input focus.
         [[nodiscard]] bool IsAnyWindowFocused() const;
+        // True when there is at least one window and every one of them is minimized.
+        [[nodiscard]] bool AreAllWindowsMinimized() const;
 
         // MAIN thread, start of frame: gives pending windows their platform window.
         void ProcessPendingWindows();

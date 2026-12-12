@@ -23,10 +23,10 @@ namespace Plu
 
     struct ShaderFrameData
     {
-        Matrix4 ProjectionMatrix;
-        Matrix4 ViewMatrix;
-        UInt64 Time;
-        float TimeF;
+        Matrix4 ProjectionMatrix = Matrix4(1.0f);
+        Matrix4 ViewMatrix = Matrix4(1.0f);
+        UInt64 Time = 0;
+        float TimeF = 0.0f;
     };
 
     PLU_CLASS(Abstract)
