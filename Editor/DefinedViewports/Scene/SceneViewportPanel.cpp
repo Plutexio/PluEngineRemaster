@@ -57,19 +57,21 @@ void Plu::SceneViewportPanel::OnUpdate(float deltaTime)
 			ImVec2 viewportPos  = ImGui::GetCursorScreenPos();
 			ImVec2 viewportSize = ImGui::GetContentRegionAvail();
 
-			ImVec2 imageSize(viewportSize.x, std::max(1.0f, viewportSize.y - (ImGui::GetFontSize() + 2)));
+			ImVec2 imageSize(std::max(1.0f, viewportSize.x), std::max(1.0f, viewportSize.y - (ImGui::GetFontSize() + 2)));
+			const ImVec2 framebufferScale = ImGui::GetIO().DisplayFramebufferScale;
+			const IVec2 targetSize(
+				std::max(1, static_cast<int>(std::lround(imageSize.x * framebufferScale.x))),
+				std::max(1, static_cast<int>(std::lround(imageSize.y * framebufferScale.y))));
 			if (mRenderTargetID == 0) {
 				RenderTargetInfo targetInfo{};
 				targetInfo.Type = RenderTargetType::COLOR3;
-				targetInfo.Height = static_cast<int>(imageSize.y);
-				targetInfo.Width = static_cast<int>(imageSize.x);
+				targetInfo.Width = targetSize.x;
+				targetInfo.Height = targetSize.y;
 				mRenderTargetID = gApplicationInfo->AppGraphicsApiController->CreateRenderTarget(&targetInfo);
-			}
-
-			if (mLastImageSize.x != static_cast<int>(imageSize.x) || mLastImageSize.y != static_cast<int>(imageSize.y)) {
-				gApplicationInfo->AppGraphicsApiController->ResizeRenderTarget(mRenderTargetID, static_cast<int>(imageSize.x), static_cast<int>(imageSize.y));
-				mLastImageSize.x = static_cast<int>(imageSize.x);
-				mLastImageSize.y = static_cast<int>(imageSize.y);
+				mRenderTargetSize = targetSize;
+			} else if (targetSize != mRenderTargetSize) {
+				gApplicationInfo->AppGraphicsApiController->ResizeRenderTarget(mRenderTargetID, targetSize.x, targetSize.y);
+				mRenderTargetSize = targetSize;
 			}
 
 			ImGui::PushStyleVar(ImGuiStyleVar_FramePadding, ImVec2(0.0f, 0.0f));

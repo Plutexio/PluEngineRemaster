@@ -80,6 +80,9 @@ target_include_directories(pybind11 INTERFACE "${PLU_THIRDPARTY_DIR}/pybind11/in
 
 add_library(glm INTERFACE)
 target_include_directories(glm INTERFACE "${PLU_THIRDPARTY_DIR}/glm")
+# Vulkan clip space: depth 0..1. Set on the target, not in a header, so every translation unit that
+# sees glm agrees on glm::perspective/ortho; a mismatch is an ODR violation the linker never reports.
+target_compile_definitions(glm INTERFACE GLM_FORCE_DEPTH_ZERO_TO_ONE)
 
 # The names PluBase asks for; with these defined it uses the vendored copies instead of
 # find_package.
