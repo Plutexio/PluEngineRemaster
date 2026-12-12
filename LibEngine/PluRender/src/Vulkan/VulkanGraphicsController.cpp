@@ -30,6 +30,8 @@
 
 #include <cstring>
 
+#include "PluEngine/Vulkan/Utils/ImageUtils.h"
+
 
 namespace
 {
@@ -799,8 +801,6 @@ void Plu::VulkanGraphicsController::LoadMesh(TUsePointer<StaticMesh> staticMesh)
         ThreadCreationLock lock(ctx);
         TOwningPointer<IndexBuffer> indexBuffer = CreateOwningForThread<IndexBuffer>(lock, &staticMesh->StaticMeshData.Indices, &mPluVkContext);
         TOwningPointer<VertexBuffer> vertexBuffer = CreateOwningForThread<VertexBuffer>(lock, &staticMesh->StaticMeshData.Vertices, &mPluVkContext);
-        indexBuffer->UploadData(&staticMesh->StaticMeshData.Indices);
-        vertexBuffer->UploadData(&staticMesh->StaticMeshData.Vertices);
         lock.Release();
         mMeshesBuffers.Insert(staticMesh->Uuid, {std::move(indexBuffer), std::move(vertexBuffer)});
         PLU_CORE_TRACE("VkAPI Static Mesh Loaded!");
@@ -849,6 +849,7 @@ Plu::PluUUID Plu::VulkanGraphicsController::CreateRenderTarget(
         image.GetRaw(),
         &mPluVkContext
     );
+    TransitionImageLayout(*image->GetVulkanImage(), renderTargetFormat, VK_IMAGE_LAYOUT_UNDEFINED, VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL, &mPluVkContext);
     mRenderTargets.Insert(uuid, {image, imageView, uuid});
     PLU_CORE_INFO("VkAPI Render Target Created!");
     return uuid;
@@ -900,13 +901,16 @@ void Plu::VulkanGraphicsController::RenderView(Plu::RenderView *renderView)
         PLU_CORE_ERROR("Invalid Image for Rendering!");
         return;
     }
+    renderView->View.CalculateProjectionMatrix({image->GetInfo()->GetWidth(), image->GetInfo()->GetHeight()});
+    renderView->View.Projection[1][1] *= -1;
+
     VkImageMemoryBarrier2 colorAttachmentBarrier{};
     colorAttachmentBarrier.sType = VK_STRUCTURE_TYPE_IMAGE_MEMORY_BARRIER_2;
     colorAttachmentBarrier.srcStageMask = VK_PIPELINE_STAGE_2_COLOR_ATTACHMENT_OUTPUT_BIT;
     colorAttachmentBarrier.srcAccessMask = 0;
     colorAttachmentBarrier.dstStageMask = VK_PIPELINE_STAGE_2_COLOR_ATTACHMENT_OUTPUT_BIT;
     colorAttachmentBarrier.dstAccessMask = VK_ACCESS_2_COLOR_ATTACHMENT_WRITE_BIT;
-    colorAttachmentBarrier.oldLayout = VK_IMAGE_LAYOUT_UNDEFINED;
+    colorAttachmentBarrier.oldLayout = VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL;
     colorAttachmentBarrier.newLayout = VK_IMAGE_LAYOUT_COLOR_ATTACHMENT_OPTIMAL;
     colorAttachmentBarrier.image = *image->GetVulkanImage();
     colorAttachmentBarrier.subresourceRange = {.aspectMask = VK_IMAGE_ASPECT_COLOR_BIT, .levelCount = 1, .layerCount = 1 };
@@ -986,7 +990,7 @@ void Plu::VulkanGraphicsController::RenderView(Plu::RenderView *renderView)
         vkCmdBindIndexBuffer(mCommandBuffers[mCurrentFrame], *indexBuffer->GetVulkanBuffer(), 0 , VK_INDEX_TYPE_UINT32);
 
         PushConstants pc{};
-        pc.ModelMatrix = Matrix4(1.0f);
+        pc.ModelMatrix = renderView->Instances[opaqueItem->FirstInstance];
         pc.FrameData = mFrameData[mCurrentFrame]->GetAddress();
 
         vkCmdPushConstants(mCommandBuffers[mCurrentFrame], mPluVkContext.PipelineLayout, VK_SHADER_STAGE_VERTEX_BIT | VK_SHADER_STAGE_FRAGMENT_BIT, 0, sizeof(pc), &pc);
@@ -1203,9 +1207,8 @@ void Plu::VulkanGraphicsController::ResizeRenderTargetImpl(PluUUID uuid, IVec2 s
         &mPluVkContext
     );
     view = mAppInfo->AppObjectManager->GetObjectAsUser<TextureView>(viewH);
-
+    TransitionImageLayout(*image->GetVulkanImage(), oldFormat, VK_IMAGE_LAYOUT_UNDEFINED, VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL, &mPluVkContext);
     mRenderTargets.Insert(uuid, {image, view, uuid});
-    PLU_CORE_TRACE("VkAPI Render Target Resized!");
 }
 
 void Plu::VulkanGraphicsController::DestroyRenderTarget(RenderTargetVkImpl rtVkImpl) {
@@ -1232,8 +1235,8 @@ void Plu::VulkanGraphicsController::OnUpdate(float deltaTime)
         mTargetsToDestroy[i].first++;
         if (mTargetsToDestroy[i].first > FramesInFlight + 2) {
             DestroyRenderTarget(mTargetsToDestroy[i].second);
+            mTargetsToDestroy.RemoveAt(i);
         }
-        mTargetsToDestroy.RemoveAt(i);
     }
 
     if (mRebuildPipeline.load() && mIsReadyToRender.load()) {

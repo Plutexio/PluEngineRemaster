@@ -14,7 +14,8 @@ namespace Plu
 	{
 		REFLECTION_BODY_SCENEVIEWPORTPANEL()
 	private:
-		PluUUIDType mRenderTargetID;
+		PluUUIDType mRenderTargetID = 0;
+		IVec2 mLastImageSize;
 	public:
 		SceneViewportPanel();
 		virtual ~SceneViewportPanel() override = default;

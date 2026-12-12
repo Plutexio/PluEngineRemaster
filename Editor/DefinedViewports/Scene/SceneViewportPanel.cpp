@@ -28,14 +28,6 @@ extern Plu::ApplicationInfo* gApplicationInfo;
 extern Plu::EditorAppContext* gEditorAppContext;
 
 Plu::SceneViewportPanel::SceneViewportPanel() {
-	RenderTargetInfo targetInfo{};
-	targetInfo.Type = RenderTargetType::COLOR3;
-	targetInfo.Height = gApplicationInfo->AppWindow->GetHeight();
-	targetInfo.Width = gApplicationInfo->AppWindow->GetWidth();
-	mRenderTargetID = gApplicationInfo->AppGraphicsApiController->CreateRenderTarget(&targetInfo);
-	gApplicationInfo->AppWindow->SubscribeToEvent("WindowResized", [this](void*) {
-		gApplicationInfo->AppGraphicsApiController->ResizeRenderTarget(mRenderTargetID, gApplicationInfo->AppWindow->GetWidth(), gApplicationInfo->AppWindow->GetHeight());
-	});
 }
 
 Plu::String Plu::SceneViewportPanel::GetPanelName()
@@ -65,8 +57,20 @@ void Plu::SceneViewportPanel::OnUpdate(float deltaTime)
 			ImVec2 viewportPos  = ImGui::GetCursorScreenPos();
 			ImVec2 viewportSize = ImGui::GetContentRegionAvail();
 
-			// No renderer yet: the viewport is an empty area of the available size, below the toolbar.
 			ImVec2 imageSize(viewportSize.x, std::max(1.0f, viewportSize.y - (ImGui::GetFontSize() + 2)));
+			if (mRenderTargetID == 0) {
+				RenderTargetInfo targetInfo{};
+				targetInfo.Type = RenderTargetType::COLOR3;
+				targetInfo.Height = static_cast<int>(imageSize.y);
+				targetInfo.Width = static_cast<int>(imageSize.x);
+				mRenderTargetID = gApplicationInfo->AppGraphicsApiController->CreateRenderTarget(&targetInfo);
+			}
+
+			if (mLastImageSize.x != static_cast<int>(imageSize.x) || mLastImageSize.y != static_cast<int>(imageSize.y)) {
+				gApplicationInfo->AppGraphicsApiController->ResizeRenderTarget(mRenderTargetID, static_cast<int>(imageSize.x), static_cast<int>(imageSize.y));
+				mLastImageSize.x = static_cast<int>(imageSize.x);
+				mLastImageSize.y = static_cast<int>(imageSize.y);
+			}
 
 			ImGui::PushStyleVar(ImGuiStyleVar_FramePadding, ImVec2(0.0f, 0.0f));
 			ImGui::PushStyleVar(ImGuiStyleVar_ChildRounding, 0.0f);

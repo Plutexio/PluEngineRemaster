@@ -5,6 +5,8 @@
 #ifndef PLUENGINE_CORE_H
 #define PLUENGINE_CORE_H
 
+#define GLM_FORCE_DEPTH_ZERO_TO_ONE
+
 // Integer aliases, platform detection, PLU_EXPORT/PLU_IMPORT and the asserts live in PluBase.
 #include "PluBase/Base.h"
 #include "PluBase/Assert.h"

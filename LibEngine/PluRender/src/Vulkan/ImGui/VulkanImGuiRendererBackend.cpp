@@ -192,7 +192,6 @@ ImTextureID Plu::VulkanImGuiRendererBackend::CreateTextureForImGui(VkImageView v
     setWrite.pImageInfo = imageInfos.Data();
     vkUpdateDescriptorSets(mContext->LogicalDevice, 1, &setWrite, 0, nullptr);
     mTextureIDCache.Insert(view, set);
-    PLU_CORE_INFO("VkImGuiBackend TextureID Allocated");
     return reinterpret_cast<ImTextureID>(set);
 }
 
