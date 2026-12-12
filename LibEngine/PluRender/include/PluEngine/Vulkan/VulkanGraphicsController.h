@@ -75,6 +75,7 @@ namespace Plu
         ConcurrentHashMap<PluUUIDType, RenderTargetVkImpl> mRenderTargets;
         std::atomic<PluUUIDType> mCurrentRenderTargetID = 1;
         ConcurrentArray<std::pair<PluUUIDType, IVec2>> mTargetsToResize;
+        DynamicArray<std::pair<UInt8, RenderTargetVkImpl>> mTargetsToDestroy;
 
         //When any modifications to Pipelines or Shaders happen
         std::mutex mPipelineShaderMutex;
@@ -105,6 +106,7 @@ namespace Plu
         void LoadShaderInternal(const TUsePointer<Shader>& shader, bool lockMutex);
         void RenderWindow(UInt32 window, UInt32 imageIdx);
         void ResizeRenderTargetImpl(PluUUID uuid, IVec2 size);
+        void DestroyRenderTarget(RenderTargetVkImpl rtVkImpl);
 
         //Cleanup
         void DestroyPipeline(bool lockMutex);

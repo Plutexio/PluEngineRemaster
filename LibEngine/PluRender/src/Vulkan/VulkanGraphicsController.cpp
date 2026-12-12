@@ -948,10 +948,8 @@ void Plu::VulkanGraphicsController::ResizeRenderTargetImpl(PluUUID uuid, IVec2 s
     }
     view = targetImpl.View;
     image = targetImpl.Image;
-    mImGuiRendererBackend->DestroyTextureForImGui(*view->GetVulkanImageView());
     VkFormat oldFormat = image->GetImageFormat();
-    mAppInfo->AppObjectManager->DestroyObject(view->GetObjectHandle());
-    mAppInfo->AppObjectManager->DestroyObject(image->GetObjectHandle());
+    mTargetsToDestroy.PushBack({0, targetImpl});
     mRenderTargets.Remove(uuid);
     image = nullptr;
     view = nullptr;
@@ -975,10 +973,24 @@ void Plu::VulkanGraphicsController::ResizeRenderTargetImpl(PluUUID uuid, IVec2 s
     PLU_CORE_TRACE("VkAPI Render Target Resized!");
 }
 
+void Plu::VulkanGraphicsController::DestroyRenderTarget(RenderTargetVkImpl rtVkImpl) {
+    mImGuiRendererBackend->DestroyTextureForImGui(*rtVkImpl.View->GetVulkanImageView());
+    mAppInfo->AppObjectManager->DestroyObject(rtVkImpl.Image->GetObjectHandle());
+    mAppInfo->AppObjectManager->DestroyObject(rtVkImpl.View->GetObjectHandle());
+}
+
 void Plu::VulkanGraphicsController::OnUpdate(float deltaTime)
 {
     std::lock_guard guardPipeline(mPipelineShaderMutex);
     std::lock_guard guardSwapchain(mSwapchainMutex);
+
+    for (int i = 0; i < mTargetsToDestroy.Size(); i++) {
+        mTargetsToDestroy[i].first++;
+        if (mTargetsToDestroy[i].first > FramesInFlight + 2) {
+            DestroyRenderTarget(mTargetsToDestroy[i].second);
+        }
+        mTargetsToDestroy.RemoveAt(i);
+    }
 
     if (mRebuildPipeline.load() && mIsReadyToRender.load()) {
         mRebuildPipeline.store(false);
