@@ -24,7 +24,6 @@ namespace Plu
     {
         Matrix4 ModelMatrix;
         VkDeviceAddress FrameData;
-        UInt32 TextureIndex;
     };
 
     PLU_ENUM(PyNamespace=Plu)
@@ -108,6 +107,8 @@ namespace Plu
         void ResizeRenderTargetImpl(PluUUID uuid, IVec2 size);
         void DestroyRenderTarget(RenderTargetVkImpl rtVkImpl);
 
+        bool IsMeshLoaded(PluUUID uuid, bool skeletal);
+
         //Cleanup
         void DestroyPipeline(bool lockMutex);
         void CleanupAfterWindow(TUsePointer<IWindow> window);
@@ -141,8 +142,6 @@ namespace Plu
 
         TOwningPointer<IImGuiRendererBackend> CreateImGuiRendererBackend() override;
         void RequestPipelineRebuild();
-
-
 
         void Init(TUsePointer<SceneRenderer> sceneRenderer) override;
         void OnUpdate(float deltaTime) override;

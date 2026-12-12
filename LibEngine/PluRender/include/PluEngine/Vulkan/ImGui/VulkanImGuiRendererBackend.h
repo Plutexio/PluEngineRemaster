@@ -23,7 +23,7 @@ namespace Plu
         UInt32 mContextsCreatedThisSession = 0;
         HashMap<UInt32, ImGuiContext*> mContextsWithUndrawnData;
 
-        HashMap<VkImageView, ImTextureID> mTextureIDCache;
+        HashMap<VkImageView, VkDescriptorSet> mTextureIDCache;
 
         void CreateSharedDescriptorPool();
         void CreateTextureSetLayout();

@@ -169,7 +169,7 @@ void Plu::VulkanImGuiRendererBackend::RecordWindow(UInt32 windowID, VkCommandBuf
 ImTextureID Plu::VulkanImGuiRendererBackend::CreateTextureForImGui(VkImageView view)
 {
     if (mTextureIDCache.Contains(view)) {
-        return mTextureIDCache[view];
+        return reinterpret_cast<ImTextureID>(mTextureIDCache[view]);
     }
 
     VkDescriptorSetAllocateInfo descriptorSetAllocateInfo{};
@@ -190,12 +190,13 @@ ImTextureID Plu::VulkanImGuiRendererBackend::CreateTextureForImGui(VkImageView v
     setWrite.descriptorType = VK_DESCRIPTOR_TYPE_SAMPLED_IMAGE;
     setWrite.pImageInfo = imageInfos.Data();
     vkUpdateDescriptorSets(mContext->LogicalDevice, 1, &setWrite, 0, nullptr);
-    mTextureIDCache.Insert(view, reinterpret_cast<ImTextureID>(set));
+    mTextureIDCache.Insert(view, set);
     PLU_CORE_INFO("VkImGuiBackend TextureID Allocated");
     return reinterpret_cast<ImTextureID>(set);
 }
 
 void Plu::VulkanImGuiRendererBackend::DestroyTextureForImGui(VkImageView view)
 {
+    vkFreeDescriptorSets(mContext->LogicalDevice, mSharedDescriptorPool, 1, &mTextureIDCache[view]);
     mTextureIDCache.Remove(view);
 }

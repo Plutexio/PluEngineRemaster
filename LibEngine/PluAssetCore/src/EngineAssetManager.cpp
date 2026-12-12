@@ -226,8 +226,8 @@ Plu::PluUUID Plu::EngineAssetManager::RegisterAssetDescriptor(const AssetDescrip
 {
     CheckOwnerThread();
     TypeInfo* assetType = TypeRegistry::GetInstance()->GetTypeOfName(header.TypeName);
-    if (!assetType && header.LoaderType == AssetLoaderType::Binary) {
-        PLU_CORE_ERROR("Error during Binary Descriptor Load! No type with name {}", header.TypeName.CStr());
+    if (!assetType) {
+        PLU_CORE_ERROR("Error during Asset Descriptor Load! No type with name {}", header.TypeName.CStr());
         return 0;
     }
 

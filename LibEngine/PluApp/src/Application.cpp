@@ -157,6 +157,10 @@ namespace Plu
         InitializeImGui();
         OnPostInit();
 
+        Path purpleShaderPath = GetEngineResourcesDir().ToString().ToNarrow();
+        purpleShaderPath /= "EngineAssets/Shaders/PurpleColor.slang";
+        mApplicationInfo.AppShaderManager->CompileShader(purpleShaderPath, true);
+
         PLU_CORE_TRACE("Engine Initialized Successfully!");
         PLU_TIMER_END("EngineInit");
 

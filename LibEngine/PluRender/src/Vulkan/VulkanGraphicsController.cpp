@@ -678,7 +678,7 @@ ImTextureID Plu::VulkanGraphicsController::GetImGuiTexture(PluUUIDType renderTar
 
 bool Plu::VulkanGraphicsController::IsMeshLoaded(TUsePointer<StaticMesh> staticMesh)
 {
-    return mMeshesBuffers.Contains(staticMesh->Uuid);
+    return IsMeshLoaded(staticMesh->Uuid, false);
 }
 
 bool Plu::VulkanGraphicsController::IsMeshLoaded(TUsePointer<SkeletalMesh> skeletalMesh)
@@ -758,7 +758,36 @@ void Plu::VulkanGraphicsController::RenderView(Plu::RenderView *renderView)
     scissor.extent = {image->GetInfo()->GetWidth(),image->GetInfo()->GetHeight()};
     vkCmdSetScissor(mCommandBuffers[mCurrentFrame], 0, 1, &scissor);
 
-    //Here rendering
+    for (UInt64 i = 0; i < renderView->OpaqueItems.Size(); i++) {
+        RenderItem* opaqueItem = &renderView->OpaqueItems[i];
+        if (opaqueItem->InstanceCount > 1) {
+            PLU_CORE_ERROR("VkAPI, Multi Instance Draw calls are not supported yet");
+            continue;
+        }
+        if (!IsMeshLoaded(opaqueItem->Mesh, false)) {
+            continue;
+        }
+
+        TUsePointer<IndexBuffer> indexBuffer;
+        TUsePointer<VertexBuffer> vertexBuffer;
+        mMeshesBuffers.Visit(opaqueItem->Mesh, [&vertexBuffer, &indexBuffer](std::pair<TOwningPointer<IndexBuffer>, TOwningPointer<VertexBuffer>> buffers) {
+            indexBuffer = buffers.first;
+            vertexBuffer = buffers.second;
+        });
+
+        VkDeviceSize offsets[] = {0};
+        vkCmdBindDescriptorSets(mCommandBuffers[mCurrentFrame], VK_PIPELINE_BIND_POINT_GRAPHICS, mPluVkContext.PipelineLayout, 0,1,&mDescriptorSet,0, nullptr);
+        vkCmdBindVertexBuffers(mCommandBuffers[mCurrentFrame], 0,1,vertexBuffer->GetVulkanBuffer(), offsets);
+        vkCmdBindIndexBuffer(mCommandBuffers[mCurrentFrame], *indexBuffer->GetVulkanBuffer(), 0 , VK_INDEX_TYPE_UINT16);
+
+        PushConstants pc{};
+        //pc.FrameData = VK_NULL_HANDLE;
+        pc.ModelMatrix = Matrix4(1.0f);
+
+        vkCmdPushConstants(mCommandBuffers[mCurrentFrame], mPluVkContext.PipelineLayout, VK_SHADER_STAGE_VERTEX_BIT | VK_SHADER_STAGE_FRAGMENT_BIT, 0, sizeof(pc), &pc);
+
+        vkCmdDrawIndexed(mCommandBuffers[mCurrentFrame], static_cast<UInt32>(indexBuffer->GetElementCount()), 1, 0, 0, 0);
+    }
 
     vkCmdEndRendering(mCommandBuffers[mCurrentFrame]);
 
@@ -977,6 +1006,15 @@ void Plu::VulkanGraphicsController::DestroyRenderTarget(RenderTargetVkImpl rtVkI
     mImGuiRendererBackend->DestroyTextureForImGui(*rtVkImpl.View->GetVulkanImageView());
     mAppInfo->AppObjectManager->DestroyObject(rtVkImpl.Image->GetObjectHandle());
     mAppInfo->AppObjectManager->DestroyObject(rtVkImpl.View->GetObjectHandle());
+}
+
+bool Plu::VulkanGraphicsController::IsMeshLoaded(PluUUID uuid, bool skeletal)
+{
+    if (skeletal) {
+        return false;
+    } else {
+        return mMeshesBuffers.Contains(uuid);
+    }
 }
 
 void Plu::VulkanGraphicsController::OnUpdate(float deltaTime)

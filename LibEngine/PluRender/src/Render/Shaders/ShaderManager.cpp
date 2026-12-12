@@ -81,20 +81,22 @@ Plu::Path CompileShaderOnWorker(Plu::Path slangPath, Plu::ApplicationInfo* appIn
 
     slang::ProgramLayout* layout = shaderModule->getLayout();
     slang::TypeReflection* type = layout->findTypeByName("ShaderParams");
-    slang::TypeLayoutReflection* typeLayout = layout->getTypeLayout(type);
+    if (type) {
+        slang::TypeLayoutReflection* typeLayout = layout->getTypeLayout(type);
 
-    for (UInt32 i = 0; i < typeLayout->getFieldCount(); i++) {
-        slang::VariableLayoutReflection* fieldLayout = typeLayout->getFieldByIndex(i);
-        slang::TypeReflection* fieldType = fieldLayout->getType();
+        for (UInt32 i = 0; i < typeLayout->getFieldCount(); i++) {
+            slang::VariableLayoutReflection* fieldLayout = typeLayout->getFieldByIndex(i);
+            slang::TypeReflection* fieldType = fieldLayout->getType();
 
-        slang::TypeReflection::Kind kind = fieldType->getKind();
-        if (kind != slang::TypeReflection::Kind::Scalar && kind != slang::TypeReflection::Kind::Vector) continue;
-        Plu::String name = fieldLayout->getName();
-        slang::TypeReflection::ScalarType scalarType = fieldType->getScalarType();
-        UInt64 numElements = 1;
-        if (kind == slang::TypeReflection::Kind::Vector) numElements = fieldType->getElementCount();
+            slang::TypeReflection::Kind kind = fieldType->getKind();
+            if (kind != slang::TypeReflection::Kind::Scalar && kind != slang::TypeReflection::Kind::Vector) continue;
+            Plu::String name = fieldLayout->getName();
+            slang::TypeReflection::ScalarType scalarType = fieldType->getScalarType();
+            UInt64 numElements = 1;
+            if (kind == slang::TypeReflection::Kind::Vector) numElements = fieldType->getElementCount();
 
-        PLU_CORE_INFO("Shader Param {}, kind {}, numElements {}", name, static_cast<int>(kind) == 4 ? "Vector" : "Scalar", numElements);
+            PLU_CORE_INFO("Shader Param {}, kind {}, numElements {}", name, static_cast<int>(kind) == 4 ? "Vector" : "Scalar", numElements);
+        }
     }
 
     Slang::ComPtr<ISlangBlob> spirv;

@@ -96,7 +96,7 @@ void Plu::SceneRenderer::Init(ApplicationInfo *appInfo)
 {
     mAppInfo = appInfo;
 
-    mAppInfo->AppScenesManager->SubscribeToEvent("NewWorld", [this](void* data) {
+    mAppInfo->AppScenesManager->SubscribeToEvent("NewWorldBeforeLoad", [this](void* data) {
         EngineObjectHandle* hdl = static_cast<EngineObjectHandle*>(data);
         SubscribeSceneEvents(mAppInfo->AppObjectManager->GetObjectAsUser<SceneWorld>(*hdl));
     });
