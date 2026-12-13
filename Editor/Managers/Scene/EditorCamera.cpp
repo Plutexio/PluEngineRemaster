@@ -35,14 +35,13 @@ void Plu::EditorSceneCamera::OnUpdate(float deltaTime)
 	if (InputBackend->GetKeyboard().IsDown(Key::A)) move -= GetRightVector(mRotation) * settings->EditorCameraMoveSpeedMultiplier;
 	if (InputBackend->GetKeyboard().IsDown(Key::D)) move += GetRightVector(mRotation) * settings->EditorCameraMoveSpeedMultiplier;
 	move += InputBackend->GetMouse().scrollY * GetForwardVector(mRotation) * 10.0f * settings->EditorCameraScrollWheelSpeedMultiplier;
+	InputBackend->SetMouseCaptured(IsDragging());
 	if (InputBackend->GetMouse().IsDown(MouseButton::Middle)) {
-		gApplicationInfo->AppWindow->SetCursorPosition(IVec2(-InputBackend->GetMouse().deltaX, -InputBackend->GetMouse().deltaY) + gApplicationInfo->AppWindow->GetCursorPosition());
 		move += -InputBackend->GetMouse().deltaY * GetUpVector(mRotation) * settings->EditorCameraPanSpeedMultiplier;
 		move += InputBackend->GetMouse().deltaX * GetRightVector(mRotation) * settings->EditorCameraPanSpeedMultiplier;
 	}
 	mLocation += move * mMoveSpeed * deltaTime;
 	if (InputBackend->GetMouse().IsDown(MouseButton::Right)) {
-		gApplicationInfo->AppWindow->SetCursorPosition(IVec2(-InputBackend->GetMouse().deltaX, -InputBackend->GetMouse().deltaY) + gApplicationInfo->AppWindow->GetCursorPosition());
 		float pitch = ClampAngle(InputBackend->GetMouse().deltaY * settings->EditorCameraLookSpeedMultiplier * 0.3f + mNiceRotation.x, -89.9,89.9);
 		mNiceRotation = Vec3(pitch, -InputBackend->GetMouse().deltaX * settings->EditorCameraLookSpeedMultiplier * 0.3f + mNiceRotation.y, 0.0f);
 		NormalizeVec3Rotation(&mNiceRotation);
@@ -55,6 +54,18 @@ void Plu::EditorSceneCamera::OnUpdate(float deltaTime)
 	if (InputBackend->GetKeyboard().IsDown(Key::R) && InputBackend->GetKeyboard().IsDown(Key::LeftCtrl)) {
 		mRotation = Vec3(0);
 		mNiceRotation = Vec3(0);
+	}
+}
+
+bool Plu::EditorSceneCamera::IsDragging()
+{
+	return InputBackend->GetMouse().IsDown(MouseButton::Right) || InputBackend->GetMouse().IsDown(MouseButton::Middle);
+}
+
+void Plu::EditorSceneCamera::ReleaseMouseIfIdle()
+{
+	if (InputBackend->IsMouseCaptured() && !IsDragging()) {
+		InputBackend->SetMouseCaptured(false);
 	}
 }
 

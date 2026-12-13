@@ -625,6 +625,7 @@ void Plu::PluEditor::OnTick(float deltaTime)
         mEditorAppContext->EditorScenesManager->GetCurrentWorld()->HandleDestroy();
     }
     mEditorAppContext->EditorWindowsManager->OnUpdate(deltaTime);
+    if (mEditorAppContext->EditorSceneCamera) mEditorAppContext->EditorSceneCamera->ReleaseMouseIfIdle();
     PollFileWatchers(deltaTime);
     static int frameCounter = 0;
     if (frameCounter < 5) frameCounter++;

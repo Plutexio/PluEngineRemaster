@@ -21,11 +21,14 @@ namespace Plu
 		Vec3 mLocation;
 		float mMoveSpeed = 15;
 		CameraOptions mCameraOptions;
+
+		static bool IsDragging();
 	public:
 		EditorSceneCamera();
 		~EditorSceneCamera() override = default;
 
 		void OnUpdate(float deltaTime);
+		void ReleaseMouseIfIdle();
 
 		void SetCameraLocation(Vec3 location);
 		void SetCameraOptions(CameraOptions *cameraOptions);

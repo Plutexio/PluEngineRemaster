@@ -23,7 +23,7 @@ namespace Plu
 		PLU_PROPERTY(Setter=SetStaticMesh, Getter=GetStaticMesh)
 		TUsePointer<StaticMesh> StaticMeshToDisplay;
 
-		PLU_PROPERTY()
+		PLU_PROPERTY(Setter=SetMaterial, Getter=GetMaterial)
 		TUsePointer<MaterialInfo> Material;
 		
 		BoundingBox MeshBoundingBox;

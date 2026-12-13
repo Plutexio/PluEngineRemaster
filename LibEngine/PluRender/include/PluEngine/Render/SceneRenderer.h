@@ -9,6 +9,7 @@
 
 namespace Plu
 {
+    struct MaterialInfo;
     struct CameraView;
     class WorldComponent;
     class StaticMeshComponent;
@@ -30,8 +31,9 @@ namespace Plu
 
         struct SceneRenderInfo
         {
-            HashMap<UInt64, std::tuple<Int32, Int32, Int32>> mObjectScRtLcEvents;
             HashMap<UInt64, TUsePointer<StaticMeshComponent>> mStaticMeshComponents;
+            HashMap<UInt64, HashSet<UInt64>> mStaticMeshCompsPerMaterial;
+            HashMap<UInt64, TUsePointer<MaterialInfo>> mStaticMeshCompsOldMaterials;
         };
         HashMap<EngineObjectHandle, SceneRenderInfo> mSceneRenderInfos;
 

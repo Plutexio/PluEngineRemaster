@@ -10,6 +10,7 @@
 #ifdef PLU_PLATFORM_LINUX
 
 #include "PluEngine/Platform/PlatformInputBackend.h"
+#include "PluBase/Types.h"
 #include <SDL3/SDL.h>
 #include "SDLInputBackend.generated.h"
 
@@ -21,6 +22,11 @@ namespace Plu
         REFLECTION_BODY_SDLINPUTBACKEND()
     private:
         SDL_Gamepad* mSDLControllers[kMaxControllers]{};
+
+        SDL_WindowID mCapturedWindowID = 0;
+        Vec2 mCaptureAnchor{0.0f};
+
+        [[nodiscard]] SDL_Window* GetRelativeModeWindow() const;
 
         void OpenController(SDL_JoystickID instanceId);
         void CloseController(int slot);

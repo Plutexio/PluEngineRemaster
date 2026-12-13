@@ -27,6 +27,7 @@ namespace Plu
     private:
         // XInputGetState is slow on empty slots, so those are probed only once in a while.
         ULONGLONG mNextControllerProbe[kMaxControllers]{};
+        POINT mCaptureAnchor{};
 
         [[nodiscard]] HWND GetNativeWindow() const;
         void UpdateXInputController(DWORD index);

@@ -46,13 +46,6 @@ void Plu::SceneRenderer::SceneWorldComponentDestroy(TUsePointer<SceneWorld> worl
     }))
         return;
     SceneRenderInfo* renderInfo = &mSceneRenderInfos[world->GetObjectHandle()];
-    if (!renderInfo->mObjectScRtLcEvents.Contains(component->GetParentGameObject()->GetObjectUUID())) {
-        TUsePointer<GameObject> gameObject = component->GetParentGameObject();
-        gameObject->UnsubscribeFromEvent("LocationChange", std::get<2>(renderInfo->mObjectScRtLcEvents[gameObject->GetObjectUUID()]));
-        gameObject->UnsubscribeFromEvent("RotationChange", std::get<1>(renderInfo->mObjectScRtLcEvents[gameObject->GetObjectUUID()]));
-        gameObject->UnsubscribeFromEvent("ScaleChange", std::get<0>(renderInfo->mObjectScRtLcEvents[gameObject->GetObjectUUID()]));
-        renderInfo->mObjectScRtLcEvents.Remove(gameObject->GetObjectUUID());
-    }
     renderInfo->mStaticMeshComponents.Remove(component->Uuid);
 }
 
@@ -66,20 +59,15 @@ void Plu::SceneRenderer::SceneWorldComponentNew(TUsePointer<SceneWorld> world,
     }))
          return;
     SceneRenderInfo* renderInfo = &mSceneRenderInfos[world->GetObjectHandle()];
-    if (!renderInfo->mObjectScRtLcEvents.Contains(component->GetParentGameObject()->GetObjectUUID())) {
-        TUsePointer<GameObject> gameObject = component->GetParentGameObject();
-        Int32 locEvent = gameObject->SubscribeToEvent("LocationChange", [this, component](void*) {
+    if (component->GetClass()->IsDerivedOfOrSame(StaticMeshComponent::GetStaticClass())) {
+        renderInfo->mStaticMeshComponents.Insert(component->Uuid, component);
+        component->SubscribeToEvent("MaterialChanged", [component, this](void*) {
             RecalculateComponent(component);
         });
-        Int32 rotEvent = gameObject->SubscribeToEvent("RotationChange", [this, component](void*) {
+        component->SubscribeToEvent("StaticMeshChanged", [component, this](void*) {
             RecalculateComponent(component);
         });
-        Int32 scaleEvent = gameObject->SubscribeToEvent("ScaleChange", [this, component](void*) {
-            RecalculateComponent(component);
-        });
-        renderInfo->mObjectScRtLcEvents.Insert(gameObject->GetObjectUUID(), {scaleEvent, rotEvent, locEvent});
     }
-    renderInfo->mStaticMeshComponents.Insert(component->Uuid, component);
     RecalculateComponent(component);
 }
 
@@ -89,7 +77,18 @@ Plu::SceneRenderer::~SceneRenderer() = default;
 
 void Plu::SceneRenderer::RecalculateComponent(TUsePointer<WorldComponent> component)
 {
-
+    SceneRenderInfo* renderInfo = &mSceneRenderInfos[component->GetParentGameObject()->GetWorld()->GetObjectHandle()];
+    if (component->GetClass()->IsDerivedOfOrSame(StaticMeshComponent::GetStaticClass())) {
+        if (renderInfo->mStaticMeshCompsOldMaterials.Contains(component->Uuid)) {
+            TUsePointer<MaterialInfo> oldMaterial = renderInfo->mStaticMeshCompsOldMaterials[component->Uuid];
+            renderInfo->mStaticMeshCompsPerMaterial[oldMaterial->Uuid].Remove(component->Uuid);
+        }
+        TUsePointer<StaticMeshComponent> staticMeshComponent = component;
+        TUsePointer<MaterialInfo> material = staticMeshComponent->GetMaterial();
+        if (!material) return;
+        renderInfo->mStaticMeshCompsOldMaterials[component->Uuid] = material;
+        renderInfo->mStaticMeshCompsPerMaterial[material->Uuid].Insert(component->Uuid);
+    }
 }
 
 void Plu::SceneRenderer::Init(ApplicationInfo *appInfo)
@@ -111,18 +110,21 @@ void Plu::SceneRenderer::RenderScene(TUsePointer<SceneWorld> world, DynamicArray
     RenderView* renderView = new RenderView();
 
     SceneRenderInfo* renderInfo = &mSceneRenderInfos[world->GetObjectHandle()];
-    for (std::pair<UInt64, TUsePointer<StaticMeshComponent>>& staticMeshComp: renderInfo->mStaticMeshComponents) {
-        RenderItem renderItem = {};
-        if (!staticMeshComp.second->GetStaticMesh()) continue;
-        renderItem.Mesh = staticMeshComp.second->GetStaticMesh()->Uuid;
-        if (!mAppInfo->AppGraphicsApiController->IsMeshLoaded(staticMeshComp.second->GetStaticMesh())) {
-            mAppInfo->AppGraphicsApiController->LoadMesh(staticMeshComp.second->GetStaticMesh());
+    for (std::pair<UInt64, HashSet<UInt64>>& material: renderInfo->mStaticMeshCompsPerMaterial) {
+        for (UInt64& comp : material.second) {
+            RenderItem renderItem = {};
+            TUsePointer<StaticMeshComponent> staticMeshComponent = renderInfo->mStaticMeshComponents[comp];
+            if (!staticMeshComponent->GetStaticMesh()) continue;
+            renderItem.Mesh = staticMeshComponent->GetStaticMesh()->Uuid;
+            if (!mAppInfo->AppGraphicsApiController->IsMeshLoaded(staticMeshComponent->GetStaticMesh())) {
+                mAppInfo->AppGraphicsApiController->LoadMesh(staticMeshComponent->GetStaticMesh());
+            }
+            UInt64 idx = renderView->Instances.Size();
+            renderItem.FirstInstance = idx;
+            renderView->Instances.PushBack(staticMeshComponent->GetWorldMatrix());
+            renderItem.InstanceCount = 1;
+            renderView->OpaqueItems.PushBack(renderItem);
         }
-        UInt64 idx = renderView->Instances.Size();
-        renderItem.FirstInstance = idx;
-        renderView->Instances.PushBack(staticMeshComp.second->GetWorldMatrix());
-        renderItem.InstanceCount = 1;
-        renderView->OpaqueItems.PushBack(renderItem);
     }
 
     for (std::pair<UInt64, CameraView> view: *views) {

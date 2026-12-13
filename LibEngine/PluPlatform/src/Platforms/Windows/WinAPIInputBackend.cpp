@@ -69,16 +69,16 @@ namespace Plu
         POINT pt{};
         GetCursorPos(&pt);
 
-        if (IsMouseCentered() && window)
+        if ((IsMouseCentered() || IsMouseCaptured()) && window)
         {
-            POINT center = GetClientCenter(window);
-            mMouse.x = static_cast<float>(center.x);
-            mMouse.y = static_cast<float>(center.y);
+            POINT anchor = IsMouseCentered() ? GetClientCenter(window) : mCaptureAnchor;
+            mMouse.x = static_cast<float>(anchor.x);
+            mMouse.y = static_cast<float>(anchor.y);
 
-            ClientToScreen(window, &center);
-            mMouse.deltaX = static_cast<float>(pt.x - center.x);
-            mMouse.deltaY = static_cast<float>(pt.y - center.y);
-            SetCursorPos(center.x, center.y);
+            ClientToScreen(window, &anchor);
+            mMouse.deltaX = static_cast<float>(pt.x - anchor.x);
+            mMouse.deltaY = static_cast<float>(pt.y - anchor.y);
+            SetCursorPos(anchor.x, anchor.y);
         }
         else
         {
@@ -111,6 +111,11 @@ namespace Plu
 
     void WinAPIInputBackend::ApplyMouseCapture(bool captured)
     {
+        if (captured)
+        {
+            GetCursorPos(&mCaptureAnchor);
+            if (const HWND window = GetNativeWindow()) ScreenToClient(window, &mCaptureAnchor);
+        }
         ShowCursor(!captured);
     }
 

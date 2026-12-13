@@ -48,6 +48,13 @@ namespace Plu
         const SDL_MouseButtonFlags mask = SDL_GetMouseState(&mMouse.x, &mMouse.y);
         SDL_GetRelativeMouseState(&mMouse.deltaX, &mMouse.deltaY);
 
+        if (SDL_Window* window = GetRelativeModeWindow())
+        {
+            SDL_WarpMouseInWindow(window, mCaptureAnchor.x, mCaptureAnchor.y);
+            mMouse.x = mCaptureAnchor.x;
+            mMouse.y = mCaptureAnchor.y;
+        }
+
         TickState(mMouse.buttons[static_cast<int>(MouseButton::Left)],   (mask & SDL_BUTTON_LMASK) != 0);
         TickState(mMouse.buttons[static_cast<int>(MouseButton::Right)],  (mask & SDL_BUTTON_RMASK) != 0);
         TickState(mMouse.buttons[static_cast<int>(MouseButton::Middle)], (mask & SDL_BUTTON_MMASK) != 0);
@@ -92,9 +99,30 @@ namespace Plu
 
     void SDLInputBackend::ApplyMouseCapture(bool captured)
     {
+        if (!captured)
+        {
+            if (SDL_Window* window = SDL_GetWindowFromID(mCapturedWindowID))
+                SDL_SetWindowRelativeMouseMode(window, false);
+            mCapturedWindowID = 0;
+            return;
+        }
+
         // Relative mode is per window: apply it to the one the player is interacting with.
-        if (SDL_Window* focus = SDL_GetKeyboardFocus())
-            SDL_SetWindowRelativeMouseMode(focus, captured);
+        SDL_Window* window = SDL_GetMouseFocus();
+        if (!window) window = SDL_GetKeyboardFocus();
+        if (!window) return;
+
+        SDL_GetMouseState(&mCaptureAnchor.x, &mCaptureAnchor.y);
+        mCapturedWindowID = SDL_GetWindowID(window);
+        SDL_SetWindowRelativeMouseMode(window, true);
+    }
+
+    SDL_Window* SDLInputBackend::GetRelativeModeWindow() const
+    {
+        SDL_Window* window = SDL_GetWindowFromID(mCapturedWindowID);
+        if (!window || !SDL_GetWindowRelativeMouseMode(window) || SDL_GetKeyboardFocus() != window)
+            return nullptr;
+        return window;
     }
 
     void SDLInputBackend::ResyncMousePosition()

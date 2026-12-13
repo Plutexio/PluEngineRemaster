@@ -34,6 +34,7 @@ Plu::TUsePointer<Plu::MaterialInfo> Plu::StaticMeshComponent::GetMaterial()
 void Plu::StaticMeshComponent::SetMaterial(TUsePointer<MaterialInfo> material)
 {
 	Material = material;
+	DispatchEvent("MaterialChanged", nullptr);
 }
 
 Matrix4 Plu::StaticMeshComponent::GetRenderMatrix()
