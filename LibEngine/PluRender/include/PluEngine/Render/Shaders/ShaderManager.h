@@ -32,6 +32,7 @@ namespace Plu
 
         //No thread lock, can call from every thread
         void CompileShader(Path slangShaderPath, bool addToGraphicsController);
+        void ScanDirectory(Path dir);
 
         ConcurrentArray<TUsePointer<Shader>>* GetAllShaders();
     };

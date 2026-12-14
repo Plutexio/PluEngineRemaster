@@ -11,12 +11,14 @@
 
 namespace Plu
 {
+    struct ShaderInfo;
     PLU_STRUCT(PyExport)
     struct PLUASSETTYPES_API MaterialInfo : IAssetData
     {
         REFLECTION_BODY_MATERIALINFO()
-        // Empty until the Vulkan material model exists: the GLSL shader program reference and its
-        // uniform parameters went away with the OpenGL renderer.
+
+        PLU_PROPERTY()
+        TUsePointer<ShaderInfo> MaterialShader;
     };
 }
 

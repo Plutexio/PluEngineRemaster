@@ -1,0 +1,14 @@
+{
+    "fields": [
+        {
+            "name": "Uuid",
+            "value": 1043011611162982207
+        },
+        {
+            "name": "RelativePathToSlang",
+            "value": "./PurpleColor.slang"
+        }
+    ],
+    "typeName": "ShaderInfo",
+    "uuid": 1043011611162982207
+}

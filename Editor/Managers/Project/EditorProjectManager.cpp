@@ -29,6 +29,7 @@
 #include "PluEngine/Platform/Window.h"
 #include "PluEngine/Core/Reflection/TypeTraits.h"
 #include "PluEngine/Render/Shaders/ShaderCacheAdapter.h"
+#include "PluEngine/Render/Shaders/ShaderManager.h"
 
 namespace Plu
 {
@@ -234,6 +235,7 @@ namespace Plu
 		PhysicsChannelsManager::GetInstance()->LoadFromJsonFile(GetPhysicsChannelsConfigPath());
 
 		CopyPythonBindsFile();
+		mApplicationInfo->AppShaderManager->ScanDirectory(GetEngineAssetsPath().ToString().ToNarrow());
 		mEditorAppContext->EditorAssetManager->ScanDirectory(GetEngineAssetsPath().ToString().ToNarrow(), true);
 		mEditorAppContext->EditorAssetManager->ScanDirectory(GetProjectAssetsDirectory().ToString().ToNarrow());
 		mEditorAppContext->EditorScenesManager->Initialize(mApplicationInfo);

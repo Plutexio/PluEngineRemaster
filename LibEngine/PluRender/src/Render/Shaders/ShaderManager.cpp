@@ -7,8 +7,11 @@
 #include "PluBase/ThreadAffinity.h"
 #include "PluEngine/PluPaths.h"
 #include "PluEngine/PluUtils.h"
+#include "PluEngine/AssetCore/EngineAssetManager.h"
+#include "PluEngine/AssetTypes/ShaderInfo/ShaderInfo.h"
 #include "PluEngine/Core/ApplicationInfo.h"
 #include "PluEngine/Core/DiskManager.h"
+#include "PluEngine/Core/Reflection/TypeTraits.h"
 #include "PluEngine/Core/Objects/EngineObjectManager.h"
 #include "PluEngine/Render/GraphicsAPIController.h"
 #include "PluEngine/Render/Shaders/ShaderCacheAdapter.h"
@@ -148,6 +151,28 @@ void Plu::ShaderManager::CompileShader(Path slangShaderPath, bool addToGraphicsC
             }
         }
     }, ETaskPrority::BACKGROUND);
+}
+
+void Plu::ShaderManager::ScanDirectory(Path dir)
+{
+    for (auto entry : std::filesystem::recursive_directory_iterator(dir.CStr())) {
+        if (!entry.is_regular_file()) continue;
+        Path slangPath = entry.path().string().c_str();
+        if (slangPath.GetExtension() != ".slang") continue;
+        String stem = slangPath.GetStem();
+        Path shaderDescriptorPath = slangPath.GetParentPath() / (stem + PLU_ASSET_EXT);
+        if (std::filesystem::exists(shaderDescriptorPath.CStr())) {
+            mAppInfo->AppAssetManager->LoadAssetDescriptor(shaderDescriptorPath);
+        } else {
+            TOwningPointer<ShaderInfo> shaderInfo = CreateOwning<ShaderInfo>();
+            shaderInfo->RelativePathToSlang = String::Format("./{0}", slangPath.GetFilename());
+            shaderInfo->Uuid = PluUUID();
+            JSON j = TypeSerializer<TypeInfo *>::Serialize(ShaderInfo::GetStaticClass(), shaderInfo.GetRaw());
+            j["uuid"] = shaderInfo->Uuid.getUUID();
+            DiskManager::SaveJson(shaderDescriptorPath.ToString().ToWide(), j);
+            mAppInfo->AppAssetManager->LoadAssetDescriptor(shaderDescriptorPath);
+        }
+    }
 }
 
 Plu::ConcurrentArray<Plu::TUsePointer<Plu::Shader>> * Plu::ShaderManager::GetAllShaders()

@@ -1,0 +1,23 @@
+//
+// Created by Plutex on 12/14/26.
+//
+
+#ifndef PLUENGINE_SHADERINFO_H
+#define PLUENGINE_SHADERINFO_H
+
+#include "PluEngine/Core/IAssetData.h"
+#include "ShaderInfo.generated.h"
+
+namespace Plu
+{
+    PLU_STRUCT()
+    struct PLUASSETTYPES_API ShaderInfo : public IAssetData
+    {
+        REFLECTION_BODY_SHADERINFO()
+
+        PLU_PROPERTY()
+        Path RelativePathToSlang;
+    };
+}
+
+#endif //PLUENGINE_SHADERINFO_H

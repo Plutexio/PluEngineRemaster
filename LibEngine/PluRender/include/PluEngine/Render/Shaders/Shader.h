@@ -31,7 +31,6 @@ namespace Plu
         Path GetPathToPrecompiledCode();
         Path GetPathToSlang();
 
-
         void LoadPrecompiledCodeFromDisk();
         [[nodiscard]] void* GetPrecompiledCodePointer() const;
         [[nodiscard]] UInt64 GetPrecompiledCodeSize() const;
