@@ -799,6 +799,17 @@ Statyczne helpery na `BasicString` (`String` / `StringW`). Dostępne jako `Strin
 
 ---
 
+## Path / FSUtils (PluSTL) — `PluSTL/Path/Path.h`, `PluSTL/Path/FSUtils.h` (`namespace Plu`, `Plu::FSUtils`)
+
+Both are purely lexical: they never touch the disk, so symlinks are not followed and nothing has to exist.
+
+| Function | Description |
+|---|---|
+| `path.GetNormalized()` | Drops `.` components, redundant and trailing separators, and folds `name/..`. A leading `..` stays on a relative path (`a/../../b` → `../b`) and is dropped at the root of an absolute one (`/../a` → `/a`). A path that folds away entirely gives `.`; an empty path stays empty. |
+| `FSUtils::ResolvePath(path, baseDirectory)` | `path` made relative to `baseDirectory`, normalized. An absolute `path` (or one with a drive on Windows) ignores the base. `baseDirectory` is a directory — to resolve against a file's location pass `file.GetParentPath()`. Template over `BasicPath`, so `Path` and `PathW` both work (both arguments the same type). Example: `.slang` paths stored in a shader descriptor relative to the `.pluasset` (`ShaderManager::LoadShader`). |
+
+---
+
 ## Concurrent containers (PluSTL) — `PluSTL/Concurrent/`
 
 Purpose-built containers for data touched by more than one thread. Header-only, `namespace Plu`.
