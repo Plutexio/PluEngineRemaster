@@ -11,6 +11,24 @@
 namespace Plu
 {
     PLU_STRUCT()
+    struct PLUASSETTYPES_API ShaderParameter
+    {
+        REFLECTION_BODY_SHADERPARAMETER()
+
+        PLU_PROPERTY()
+        String Name = "";
+
+        PLU_PROPERTY()
+        String Type = "";
+
+        PLU_PROPERTY()
+        int NumElements = 1;
+
+        PLU_PROPERTY()
+        int Offset = 1;
+    };
+
+    PLU_STRUCT()
     struct PLUASSETTYPES_API ShaderInfo : public IAssetData
     {
         REFLECTION_BODY_SHADERINFO()

@@ -60,16 +60,20 @@ Plu::Path Plu::ShaderManager::CompileShaderOnWorker(Path slangPath, ApplicationI
     PLU_CORE_TRACE("Compiling shader at {}", slangPath.ToString());
     if (!gSlangGlobalSession.get()) InitWorkerThread();
 
-    Plu::PathW timestampsPath = Plu::ShaderCacheAdapter::GetInstance()->RequestPathForCache().ToString().ToWide();
-    timestampsPath.Append(Plu::StringW::Format(L"Shader{0}Cache", appInfo->AppGraphicsApiController->APIShaderLangName().ToWide()));
+    PathW timestampsPath = ShaderCacheAdapter::GetInstance()->RequestPathForCache().ToString().ToWide();
+    timestampsPath.Append(StringW::Format(L"Shader{0}Cache", appInfo->AppGraphicsApiController->APIShaderLangName().ToWide()));
     timestampsPath.Append(L"ShaderTimestamp.json");
 
-    Plu::Path cachePath = timestampsPath.GetParentPath().ToString().ToNarrow();
+    Path cachePath = timestampsPath.GetParentPath().ToString().ToNarrow();
     cachePath.Append(slangPath.GetStem() + PLU_BINARY_EXT);
 
-    std::optional<JSON> shaderTimestamps = Plu::DiskManager::LoadJson(timestampsPath);
+    PathW paramsPath = ShaderCacheAdapter::GetInstance()->RequestPathForCache().ToString().ToWide();
+    paramsPath /= L"ShaderParameters";
+    paramsPath /= StringW::Format(L"{0}.json", slangPath.GetStem().ToWide());
+
+    std::optional<JSON> shaderTimestamps = DiskManager::LoadJson(timestampsPath);
     if (shaderTimestamps.has_value()) {
-        if (shaderTimestamps.value()[slangPath.GetStem().CStr()] == Plu::GetFileEditTime(slangPath) && Plu::FileExists(cachePath)) {
+        if (shaderTimestamps.value()[slangPath.GetStem().CStr()] == GetFileEditTime(slangPath) && FileExists(cachePath) && FileExists(paramsPath)) {
             PLU_CORE_INFO("Shader already in cache. Skipping compilation");
             return cachePath;
         }
@@ -85,6 +89,7 @@ Plu::Path Plu::ShaderManager::CompileShaderOnWorker(Path slangPath, ApplicationI
 
     slang::ProgramLayout* layout = shaderModule->getLayout();
     slang::TypeReflection* type = layout->findTypeByName("ShaderParams");
+    DynamicArray<ShaderParameter> parameters;
     if (type) {
         slang::TypeLayoutReflection* typeLayout = layout->getTypeLayout(type);
 
@@ -98,8 +103,32 @@ Plu::Path Plu::ShaderManager::CompileShaderOnWorker(Path slangPath, ApplicationI
             slang::TypeReflection::ScalarType scalarType = fieldType->getScalarType();
             UInt64 numElements = 1;
             if (kind == slang::TypeReflection::Kind::Vector) numElements = fieldType->getElementCount();
+            UInt64 offset = fieldLayout->getOffset();
 
-            PLU_CORE_INFO("Shader Param {}, kind {}, numElements {}", name, static_cast<int>(kind) == 4 ? "Vector" : "Scalar", numElements);
+            StaticArray<String, 14> scalarStrings = {
+                "None",
+                "Void",
+                "Bool",
+                "Int32",
+                "UInt32",
+                "Int64",
+                "UInt64",
+                "Float16",
+                "Float32",
+                "Float64",
+                "Int8",
+                "UInt8",
+                "Int16",
+                "UInt16",
+            };
+
+            PLU_CORE_INFO("Shader Param {}, Type {}, numElements {}", name, scalarStrings[scalarType], numElements);
+            ShaderParameter param;
+            param.Name = name;
+            param.NumElements = static_cast<int>(numElements);
+            param.Offset = static_cast<int>(offset);
+            param.Type = scalarStrings[scalarType];
+            parameters.PushBack(param);
         }
     }
 
@@ -112,6 +141,7 @@ Plu::Path Plu::ShaderManager::CompileShaderOnWorker(Path slangPath, ApplicationI
     }
 
     std::filesystem::create_directories(cachePath.GetParentPath().CStr());
+    std::filesystem::create_directories(paramsPath.GetParentPath().CStr());
     Plu::BinaryFileWriter writer(cachePath);
     writer.Write(spirv->getBufferSize());
     writer.Write(spirv->getBufferPointer(), spirv->getBufferSize());
@@ -120,7 +150,10 @@ Plu::Path Plu::ShaderManager::CompileShaderOnWorker(Path slangPath, ApplicationI
     JSON newTimestamps;
     if (shaderTimestamps.has_value()) newTimestamps = shaderTimestamps.value();
     newTimestamps[slangPath.GetStem().CStr()] = Plu::GetFileEditTime(slangPath);
-    Plu::DiskManager::SaveJson(timestampsPath.ToString(), newTimestamps);
+    DiskManager::SaveJson(timestampsPath.ToString(), newTimestamps);
+
+    JSON paramsJson = TypeSerializer<DynamicArray<ShaderParameter>>::Serialize(&parameters);
+    DiskManager::SaveJson(paramsPath.ToString(), paramsJson);
 
     PLU_CORE_INFO("Shader Compiled and saved to {}", cachePath.ToNativeString());
     return cachePath;
