@@ -12,10 +12,12 @@
 #include "PluEngine/Core/Objects/EngineObject.h"
 #include "PluSTL/PluSTL_FWD.h"
 #include "ShaderManager.generated.h"
+#include "PluBase/PluUUID.h"
 #include "PluSTL/Concurrent/ConcurrentArray.h"
 
 namespace Plu
 {
+    struct ShaderInfo;
     class Shader;
     PLU_CLASS()
     class PLURENDER_API ShaderManager : public EngineObject
@@ -23,18 +25,24 @@ namespace Plu
         REFLECTION_BODY_SHADERMANAGER()
     private:
         ApplicationInfo* mAppInfo = nullptr;
-        ConcurrentArray<TUsePointer<Shader>> mShaders;
+        HashMap<PluUUIDType, TUsePointer<ShaderInfo>> mShaderInfos;
+        ConcurrentHashMap<PluUUIDType, TUsePointer<Shader>> mShaders;
+
+        Path CompileShaderOnWorker(Path slangPath, ApplicationInfo* appInfo);
+        void CompileShader(TUsePointer<Shader> shader, PluUUIDType uuid);
     public:
         ShaderManager();
         ~ShaderManager() override;
 
         void Init(ApplicationInfo* appInfo);
 
-        //No thread lock, can call from every thread
-        void CompileShader(Path slangShaderPath, bool addToGraphicsController);
+        //No thread lock, can call from every thread, note that it needs to be loaded first
+        void CompileShader(TUsePointer<ShaderInfo> shaderInfo);
         void ScanDirectory(Path dir);
 
-        ConcurrentArray<TUsePointer<Shader>>* GetAllShaders();
+        bool IsShaderLoaded(PluUUID& uuid) const;
+        void LoadShader(TUsePointer<ShaderInfo> shaderInfo);
+        TUsePointer<Shader> GetShader(PluUUID& uuid);
     };
 }
 

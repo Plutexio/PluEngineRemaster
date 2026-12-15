@@ -16,6 +16,7 @@
 #include "PluEngine/Render/GraphicsAPIController.h"
 #include "PluEngine/Render/Shaders/ShaderCacheAdapter.h"
 #include "PluEngine/ThreadPool/ThreadPool.h"
+#include "PluSTL/Path/FSUtils.h"
 #include "PluSTL/Pointers/ThreadObjectCreation.h"
 #include "PluEngine/Render/Shaders/Shader.h"
 #include "PluEngine/Vulkan/VulkanGraphicsController.h"
@@ -49,7 +50,7 @@ void InitWorkerThread()
     gSlangGlobalSession->createSession(sessionDesc, gSlangSession.writeRef());
 }
 
-Plu::Path CompileShaderOnWorker(Plu::Path slangPath, Plu::ApplicationInfo* appInfo)
+Plu::Path Plu::ShaderManager::CompileShaderOnWorker(Path slangPath, ApplicationInfo* appInfo)
 {
     if (!appInfo->AppGraphicsApiController) {
         PLU_CORE_ERROR("No Graphics API Controller! Cannot compile shaders!");
@@ -134,23 +135,23 @@ void Plu::ShaderManager::Init(ApplicationInfo *appInfo)
     mAppInfo = appInfo;
 }
 
-void Plu::ShaderManager::CompileShader(Path slangShaderPath, bool addToGraphicsController)
+void Plu::ShaderManager::CompileShader(TUsePointer<ShaderInfo> shaderInfo)
 {
-    mAppInfo->AppThreadPool->Run([slangShaderPath, this, addToGraphicsController]() {
-        Path res = CompileShaderOnWorker(slangShaderPath, mAppInfo);
-        if (res == "") return;
-        ThreadObjectCreationContext ctx(GetMainThreadId());
-        ThreadCreationLock lock(ctx);
-        TUsePointer<Shader> shader = mAppInfo->AppObjectManager->CreateObjectForThread<Shader>(lock);
-        shader->mPathToAPILang = res;
-        shader->mPathToSlang = slangShaderPath;
-        mShaders.PushBack(shader);
-        if (addToGraphicsController) {
-            if (dynamic_cast<VulkanGraphicsController*>(mAppInfo->AppGraphicsApiController.GetRaw())) {
-                dynamic_cast<VulkanGraphicsController*>(mAppInfo->AppGraphicsApiController.GetRaw())->RequestPipelineRebuild();
-            }
-        }
+    if (!IsShaderLoaded(shaderInfo->Uuid)) return;
+    TUsePointer<Shader> shader = mShaders.FindOr(shaderInfo->Uuid, nullptr);
+    if (!shader) return;
+    mAppInfo->AppThreadPool->Run([shader, this, shaderInfo]() {
+        CompileShader(shader, shaderInfo->Uuid);
     }, ETaskPrority::BACKGROUND);
+}
+
+void Plu::ShaderManager::CompileShader(TUsePointer<Shader> shader, PluUUIDType uuid)
+{
+    Path res = CompileShaderOnWorker(shader->GetPathToSlang(), mAppInfo);
+    if (res == "") return;
+    shader->mPathToAPILang = res;
+    mShaders.Insert(uuid, shader);
+    mAppInfo->AppGraphicsApiController->NewShader(shader, mAppInfo->AppAssetManager->GetAssetData(uuid));
 }
 
 void Plu::ShaderManager::ScanDirectory(Path dir)
@@ -175,7 +176,31 @@ void Plu::ShaderManager::ScanDirectory(Path dir)
     }
 }
 
-Plu::ConcurrentArray<Plu::TUsePointer<Plu::Shader>> * Plu::ShaderManager::GetAllShaders()
+bool Plu::ShaderManager::IsShaderLoaded(PluUUID &uuid) const
 {
-    return &mShaders;
+    return mShaderInfos.Contains(uuid);
+}
+
+void Plu::ShaderManager::LoadShader(TUsePointer<ShaderInfo> shaderInfo)
+{
+    if (IsShaderLoaded(shaderInfo->Uuid)) return;
+    mShaderInfos.Insert(shaderInfo->Uuid, shaderInfo);
+
+    EngineObjectHandle hdl = mAppInfo->AppObjectManager->CreateObject<Shader>();
+    TOwningPointer<Shader> shader = mAppInfo->AppObjectManager->GetObjectAsOwner<Shader>(hdl);
+    Path assetPath = mAppInfo->AppAssetManager->GetAssetPath(shaderInfo->Uuid);
+    Path slangPath = FSUtils::ResolvePath(shaderInfo->RelativePathToSlang, assetPath.GetParentPath());
+    shader->mPathToSlang = slangPath;
+    TUsePointer<Shader> shaderUser = shader;
+    mAppInfo->AppThreadPool->Run([shaderUser, this, shaderInfo]() {
+        CompileShader(shaderUser, shaderInfo->Uuid);
+    }, ETaskPrority::BACKGROUND);
+}
+
+Plu::TUsePointer<Plu::Shader> Plu::ShaderManager::GetShader(PluUUID &uuid)
+{
+    if (mShaders.Contains(uuid)) {
+        return mShaders.FindOr(uuid, nullptr);
+    }
+    return nullptr;
 }

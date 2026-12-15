@@ -30,6 +30,8 @@
 
 #include <cstring>
 
+#include "PluEngine/AssetTypes/ShaderInfo/ShaderInfo.h"
+#include "PluEngine/Vulkan/Objects/GraphicsPipeline.h"
 #include "PluEngine/Vulkan/Utils/ImageUtils.h"
 
 
@@ -491,119 +493,6 @@ void Plu::VulkanGraphicsController::CreatePipelineLayout()
     }
 }
 
-void Plu::VulkanGraphicsController::CreatePipeline(bool lockMutex)
-{
-    TOwningPointer<std::lock_guard<std::mutex>> guard = nullptr;
-    if (lockMutex) {
-        guard = CreateOwning<std::lock_guard<std::mutex>>(mPipelineShaderMutex);
-    }
-
-    ConcurrentArray<TUsePointer<Shader>>* shaders = mAppInfo->AppShaderManager->GetAllShaders();
-    shaders->ForEach([this](auto, const auto& shader) {
-        LoadShaderInternal(shader, false);
-    });
-
-    DynamicArray<VkPipelineShaderStageCreateInfo> shaderStages;
-    mShaders.ForEach([&shaderStages](auto idx, const auto& shader) {
-        shaderStages.PushBack({
-            .sType = VK_STRUCTURE_TYPE_PIPELINE_SHADER_STAGE_CREATE_INFO,
-            .stage = VK_SHADER_STAGE_VERTEX_BIT,
-            .module = *shader->GetVulkanShader(), .pName = "main"
-        });
-        shaderStages.PushBack({
-            .sType = VK_STRUCTURE_TYPE_PIPELINE_SHADER_STAGE_CREATE_INFO,
-            .stage = VK_SHADER_STAGE_FRAGMENT_BIT,
-            .module = *shader->GetVulkanShader(), .pName = "main"
-        });
-    });
-
-    const bool hasShadersToLink = !shaderStages.IsEmpty();
-    if (!hasShadersToLink) return;
-
-    DynamicArray<VkDynamicState> dynamicStates = {
-        VK_DYNAMIC_STATE_VIEWPORT,
-        VK_DYNAMIC_STATE_SCISSOR
-    };
-    VkPipelineDynamicStateCreateInfo dynamicStateCreateInfo{};
-    dynamicStateCreateInfo.sType = VK_STRUCTURE_TYPE_PIPELINE_DYNAMIC_STATE_CREATE_INFO;
-    dynamicStateCreateInfo.dynamicStateCount = dynamicStates.Size();
-    dynamicStateCreateInfo.pDynamicStates = dynamicStates.Data();
-
-    auto bindingDescription = GetBindingDescriptionForVertex();
-    auto attributeDescriptions = GetAttributeDescriptionsForVertex();
-
-    VkPipelineVertexInputStateCreateInfo vertexInputStateCreateInfo{};
-    vertexInputStateCreateInfo.sType = VK_STRUCTURE_TYPE_PIPELINE_VERTEX_INPUT_STATE_CREATE_INFO;
-    vertexInputStateCreateInfo.vertexBindingDescriptionCount = 1;
-    vertexInputStateCreateInfo.pVertexBindingDescriptions = &bindingDescription;
-    vertexInputStateCreateInfo.vertexAttributeDescriptionCount = static_cast<UInt32>(attributeDescriptions.Size());
-    vertexInputStateCreateInfo.pVertexAttributeDescriptions = attributeDescriptions.Data();
-
-    VkPipelineInputAssemblyStateCreateInfo inputAssemblyCreateInfo{};
-    inputAssemblyCreateInfo.sType = VK_STRUCTURE_TYPE_PIPELINE_INPUT_ASSEMBLY_STATE_CREATE_INFO;
-    inputAssemblyCreateInfo.topology = VK_PRIMITIVE_TOPOLOGY_TRIANGLE_LIST;
-    inputAssemblyCreateInfo.primitiveRestartEnable = VK_FALSE;
-
-    VkPipelineViewportStateCreateInfo viewportStateCreateInfo{};
-    viewportStateCreateInfo.sType = VK_STRUCTURE_TYPE_PIPELINE_VIEWPORT_STATE_CREATE_INFO;
-    viewportStateCreateInfo.viewportCount = 1;
-    viewportStateCreateInfo.scissorCount = 1;
-
-    VkPipelineRasterizationStateCreateInfo rasterizationStateCreateInfo{};
-    rasterizationStateCreateInfo.sType = VK_STRUCTURE_TYPE_PIPELINE_RASTERIZATION_STATE_CREATE_INFO;
-    rasterizationStateCreateInfo.depthClampEnable = VK_FALSE;
-    rasterizationStateCreateInfo.rasterizerDiscardEnable = VK_FALSE;
-    rasterizationStateCreateInfo.polygonMode = VK_POLYGON_MODE_FILL;
-    rasterizationStateCreateInfo.cullMode = VK_CULL_MODE_NONE; //TODO
-    rasterizationStateCreateInfo.frontFace = VK_FRONT_FACE_CLOCKWISE;
-    rasterizationStateCreateInfo.depthBiasEnable = VK_FALSE;
-    rasterizationStateCreateInfo.lineWidth = 1.0f;
-
-    VkPipelineMultisampleStateCreateInfo multisampleStateCreateInfo{};
-    multisampleStateCreateInfo.sType = VK_STRUCTURE_TYPE_PIPELINE_MULTISAMPLE_STATE_CREATE_INFO;
-    multisampleStateCreateInfo.sampleShadingEnable = VK_FALSE;
-    multisampleStateCreateInfo.rasterizationSamples = VK_SAMPLE_COUNT_1_BIT;
-
-    VkPipelineColorBlendAttachmentState colorBlendAttachmentState{};
-    colorBlendAttachmentState.colorWriteMask = VK_COLOR_COMPONENT_R_BIT | VK_COLOR_COMPONENT_G_BIT | VK_COLOR_COMPONENT_B_BIT | VK_COLOR_COMPONENT_A_BIT;
-    colorBlendAttachmentState.blendEnable = VK_FALSE;
-
-    VkPipelineColorBlendStateCreateInfo colorBlendingCreateInfo{};
-    colorBlendingCreateInfo.sType = VK_STRUCTURE_TYPE_PIPELINE_COLOR_BLEND_STATE_CREATE_INFO;
-    colorBlendingCreateInfo.logicOpEnable = VK_FALSE;
-    colorBlendingCreateInfo.attachmentCount = 1;
-    colorBlendingCreateInfo.pAttachments = &colorBlendAttachmentState;
-
-    VkPipelineRenderingCreateInfo renderingCreateInfo{};
-    renderingCreateInfo.sType = VK_STRUCTURE_TYPE_PIPELINE_RENDERING_CREATE_INFO;
-    renderingCreateInfo.colorAttachmentCount = 1;
-    renderingCreateInfo.pColorAttachmentFormats = &SwapchainImageFormat;
-
-    VkGraphicsPipelineCreateInfo pipelineCreateInfo{};
-    pipelineCreateInfo.sType = VK_STRUCTURE_TYPE_GRAPHICS_PIPELINE_CREATE_INFO;
-    pipelineCreateInfo.stageCount = shaderStages.Size();
-    pipelineCreateInfo.pStages = shaderStages.Data();
-
-    pipelineCreateInfo.pVertexInputState = &vertexInputStateCreateInfo;
-    pipelineCreateInfo.pInputAssemblyState = &inputAssemblyCreateInfo;
-    pipelineCreateInfo.pViewportState = &viewportStateCreateInfo;
-    pipelineCreateInfo.pRasterizationState = &rasterizationStateCreateInfo;
-    pipelineCreateInfo.pMultisampleState = &multisampleStateCreateInfo;
-    pipelineCreateInfo.pColorBlendState = &colorBlendingCreateInfo;
-    pipelineCreateInfo.pDynamicState = &dynamicStateCreateInfo;
-    pipelineCreateInfo.layout = mPluVkContext.PipelineLayout;
-
-    pipelineCreateInfo.pNext = &renderingCreateInfo;
-    pipelineCreateInfo.renderPass = VK_NULL_HANDLE;
-
-
-    VkResult res = VK_NOT_READY;
-    res = vkCreateGraphicsPipelines(mPluVkContext.LogicalDevice, VK_NULL_HANDLE, 1, &pipelineCreateInfo, nullptr, &mPluVkContext.GraphicsPipeline);
-    if (res != VK_SUCCESS) {
-        throw std::runtime_error("GraphicsPipeline creation");
-    }
-}
-
 void Plu::VulkanGraphicsController::CreateDescriptorPool()
 {
     VkDescriptorPoolSize poolSize{};
@@ -714,40 +603,6 @@ void Plu::VulkanGraphicsController::CreateFences()
     }
 }
 
-void Plu::VulkanGraphicsController::LoadShaderInternal(const TUsePointer<Shader>& shader, bool lockMutex)
-{
-    TOwningPointer<std::lock_guard<std::mutex>> guard = nullptr;
-    if (lockMutex) {
-        guard = CreateOwning<std::lock_guard<std::mutex>>(mPipelineShaderMutex);
-    }
-    if (mLoadedShaders.Contains(shader)) return;
-    shader->LoadPrecompiledCodeFromDisk();
-
-    ThreadObjectCreationContext ctx(GetMainThreadId());
-    ThreadCreationLock lock(ctx);
-
-    TUsePointer<APIShader> newApiShader = mAppInfo->AppObjectManager->CreateObjectForThread<VulkanShader>(lock);
-    if (newApiShader->CreateShader(shader, &mPluVkContext)) {
-        mShaders.PushBack(newApiShader);
-        mLoadedShaders.PushBack(shader);
-    } else {
-        shader->FreePrecompiledCode();
-        mAppInfo->AppObjectManager->DestroyObject(newApiShader->GetObjectHandle());
-    }
-}
-
-void Plu::VulkanGraphicsController::DestroyPipeline(bool lockMutex)
-{
-    TOwningPointer<std::lock_guard<std::mutex>> guard = nullptr;
-    if (lockMutex) {
-        guard = CreateOwning<std::lock_guard<std::mutex>>(mPipelineShaderMutex);
-    }
-    if (mPluVkContext.GraphicsPipeline) {
-        vkDestroyPipeline(mPluVkContext.LogicalDevice, mPluVkContext.GraphicsPipeline, nullptr);
-    }
-    mPluVkContext.GraphicsPipeline = nullptr;
-}
-
 void Plu::VulkanGraphicsController::CleanupAfterWindow(TUsePointer<IWindow> window)
 {
     std::lock_guard guard(mSwapchainMutex);
@@ -786,9 +641,29 @@ Plu::String Plu::VulkanGraphicsController::APIShaderLangName()
     return "SpirV";
 }
 
-void Plu::VulkanGraphicsController::LoadShader(TUsePointer<Shader> shader)
+void Plu::VulkanGraphicsController::NewShader(TUsePointer<Shader> shader, TUsePointer<ShaderInfo> shaderInfo)
 {
-    LoadShaderInternal(shader, true);
+    if (mShaders.Contains(shaderInfo->Uuid)) return;
+    shader->LoadPrecompiledCodeFromDisk();
+
+    ThreadObjectCreationContext ctx(GetMainThreadId());
+    ThreadCreationLock lock(ctx);
+
+    TUsePointer<APIShader> newApiShader = mAppInfo->AppObjectManager->CreateObjectForThread<VulkanShader>(lock);
+    if (newApiShader->CreateShader(shader, &mPluVkContext)) {
+        GraphicsPipelineState state;
+        state.Shader = newApiShader;
+        TUsePointer<GraphicsPipeline> pipeline = mAppInfo->AppObjectManager->CreateObjectForThread<GraphicsPipeline>(lock);
+        pipeline->Init(&state, &mPluVkContext);
+        if (mGraphicsPipelines.IsEmpty()) {
+            mPurplePipeline = pipeline;
+        }
+        mGraphicsPipelines.Insert(state, pipeline);
+        mShaders.Insert(shaderInfo->Uuid, newApiShader);
+    } else {
+        shader->FreePrecompiledCode();
+        mAppInfo->AppObjectManager->DestroyObject(newApiShader->GetObjectHandle());
+    }
 }
 
 void Plu::VulkanGraphicsController::LoadMesh(TUsePointer<StaticMesh> staticMesh)
@@ -942,9 +817,6 @@ void Plu::VulkanGraphicsController::RenderView(Plu::RenderView *renderView)
     renderingInfo.pColorAttachments = &colorAttachment;
 
     vkCmdBeginRendering(mCommandBuffers[mCurrentFrame], &renderingInfo);
-    if (mPluVkContext.GraphicsPipeline) {
-        vkCmdBindPipeline(mCommandBuffers[mCurrentFrame], VK_PIPELINE_BIND_POINT_GRAPHICS, mPluVkContext.GraphicsPipeline);
-    }
 
     VkViewport viewport{};
     viewport.x = 0.0f;
@@ -966,6 +838,8 @@ void Plu::VulkanGraphicsController::RenderView(Plu::RenderView *renderView)
     frameData.Time = 0;
     frameData.TimeF = 0.0f;
     mFrameData[mCurrentFrame]->CopyToBuffer(&frameData);
+    TUsePointer<GraphicsPipeline> lastPipeline;
+    GraphicsPipelineState state{};
 
     for (UInt64 i = 0; i < renderView->OpaqueItems.Size(); i++) {
         RenderItem* opaqueItem = &renderView->OpaqueItems[i];
@@ -975,6 +849,20 @@ void Plu::VulkanGraphicsController::RenderView(Plu::RenderView *renderView)
         }
         if (!IsMeshLoaded(opaqueItem->Mesh, false)) {
             continue;
+        }
+        PluUUID shaderUuid = opaqueItem->Shader;
+        TUsePointer<GraphicsPipeline> pipelineToUse;
+        state.Shader = mShaders.FindOr(shaderUuid, nullptr);
+        if (state.Shader) {
+            pipelineToUse = mGraphicsPipelines.FindOr(state, nullptr);
+        }
+        if (!pipelineToUse) {
+            pipelineToUse = mPurplePipeline;
+        }
+
+        if (!lastPipeline || lastPipeline != pipelineToUse) {
+            vkCmdBindPipeline(mCommandBuffers[mCurrentFrame], VK_PIPELINE_BIND_POINT_GRAPHICS, pipelineToUse->GetPipeline());
+            lastPipeline = pipelineToUse;
         }
 
         TUsePointer<IndexBuffer> indexBuffer;
@@ -1084,7 +972,6 @@ void Plu::VulkanGraphicsController::Init(TUsePointer<SceneRenderer> sceneRendere
         PrepareShaderData();
 
         CreatePipelineLayout();
-        CreatePipeline(true);
 
         CreateCommandPool();
         AllocateCommandBuffers();
@@ -1135,9 +1022,9 @@ void Plu::VulkanGraphicsController::RenderWindow(UInt32 window, UInt32 imageIdx)
     renderingInfo.pColorAttachments = &colorAttachment;
 
     vkCmdBeginRendering(mCommandBuffers[mCurrentFrame], &renderingInfo);
-    if (mPluVkContext.GraphicsPipeline) {
-        vkCmdBindPipeline(mCommandBuffers[mCurrentFrame], VK_PIPELINE_BIND_POINT_GRAPHICS, mPluVkContext.GraphicsPipeline);
-    }
+    // if (mPluVkContext.GraphicsPipeline) {
+    //     vkCmdBindPipeline(mCommandBuffers[mCurrentFrame], VK_PIPELINE_BIND_POINT_GRAPHICS, mPluVkContext.GraphicsPipeline);
+    // }
 
     VkViewport viewport{};
     viewport.x = 0.0f;
@@ -1228,7 +1115,7 @@ bool Plu::VulkanGraphicsController::IsMeshLoaded(PluUUID uuid, bool skeletal)
 
 void Plu::VulkanGraphicsController::OnUpdate(float deltaTime)
 {
-    std::lock_guard guardPipeline(mPipelineShaderMutex);
+    if (!mPurplePipeline) return;
     std::lock_guard guardSwapchain(mSwapchainMutex);
 
     for (int i = 0; i < mTargetsToDestroy.Size(); i++) {
@@ -1237,15 +1124,6 @@ void Plu::VulkanGraphicsController::OnUpdate(float deltaTime)
             DestroyRenderTarget(mTargetsToDestroy[i].second);
             mTargetsToDestroy.RemoveAt(i);
         }
-    }
-
-    if (mRebuildPipeline.load() && mIsReadyToRender.load()) {
-        mRebuildPipeline.store(false);
-        WaitDeviceIdle(&mPluVkContext);
-        PLU_CORE_INFO("VkAPI Rebuilding Pipeline...");
-        DestroyPipeline(false);
-        CreatePipeline(false);
-        PLU_CORE_INFO("VkAPI Rebuilt Pipeline!");
     }
 
     if (mIsReadyToRender.load()) {
@@ -1391,9 +1269,6 @@ void Plu::VulkanGraphicsController::Shutdown()
     CleanupAfterWindow(mAppInfo->AppWindow);
     mShaders.ForEach([this](auto idx, const auto& shader) {
         mAppInfo->AppObjectManager->DestroyObject(shader->GetObjectHandle());
-    });
-    mLoadedShaders.ForEach([](auto idx, const auto& shader) {
-        shader->FreePrecompiledCode();
     });
     mMeshesBuffers.Clear();
     DestroyThreadCommandPools(&mPluVkContext);

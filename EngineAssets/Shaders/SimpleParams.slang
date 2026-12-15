@@ -27,7 +27,6 @@ struct PushConstants
 {
     float4x4 ModelMatrix;
     ShaderFrameData* FrameData;
-    ShaderParams* Params;
 }
 
 [[vk_binding(0,0)]] Sampler2D Textures[];
@@ -52,10 +51,11 @@ VSOut main(VSInput input, int vertexId : SV_VulkanVertexID, uniform PushConstant
 [shader("fragment")]
 float4 main(VSOut in, uniform PushConstants frameData)
 {
-    if (frameData.Params.ShowColor)
-    {
-        return frameData.Params.Intensity * float4(frameData.Params.Color, 1.0);
-    } else {
-        return Textures[frameData.Params.TextureIdx].Sample(in.UV) * frameData.Params.Intensity;
-    }
+    //if (frameData.Params.ShowColor)
+    //{
+    //    return frameData.Params.Intensity * float4(frameData.Params.Color, 1.0);
+    //} else {
+    //    return Textures[frameData.Params.TextureIdx].Sample(in.UV) * frameData.Params.Intensity;
+    //}
+    return float4(0.4,0.4,0.4,1);
 }

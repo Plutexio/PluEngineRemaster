@@ -4,6 +4,8 @@
 
 #include "PluEngine/Render/SceneRenderer.h"
 
+#include "PluEngine/AssetCore/EngineAssetManager.h"
+#include "PluEngine/AssetTypes/ShaderInfo/ShaderInfo.h"
 #include "PluEngine/Core/ApplicationInfo.h"
 #include "PluEngine/Core/Objects/EngineObjectManager.h"
 #include "PluEngine/Gameplay/GameClient.h"
@@ -16,6 +18,7 @@
 #include "PluEngine/Render/Components/InstancedStaticMeshComponent.h"
 #include "PluEngine/Render/Components/SkeletalMeshComponent.h"
 #include "PluEngine/Render/Components/StaticMeshComponent.h"
+#include "PluEngine/Render/Shaders/ShaderManager.h"
 
 void Plu::SceneRenderer::SubscribeSceneEvents(TUsePointer<SceneWorld> world)
 {
@@ -118,6 +121,12 @@ void Plu::SceneRenderer::RenderScene(TUsePointer<SceneWorld> world, DynamicArray
             renderItem.Mesh = staticMeshComponent->GetStaticMesh()->Uuid;
             if (!mAppInfo->AppGraphicsApiController->IsMeshLoaded(staticMeshComponent->GetStaticMesh())) {
                 mAppInfo->AppGraphicsApiController->LoadMesh(staticMeshComponent->GetStaticMesh());
+            }
+            if (staticMeshComponent->GetMaterial()) {
+                if (staticMeshComponent->GetMaterial()->MaterialShader) {
+                    renderItem.Shader = staticMeshComponent->GetMaterial()->MaterialShader->Uuid;
+                    mAppInfo->AppShaderManager->LoadShader(mAppInfo->AppAssetManager->GetAssetData(renderItem.Shader));
+                }
             }
             UInt64 idx = renderView->Instances.Size();
             renderItem.FirstInstance = idx;

@@ -7,6 +7,7 @@
 
 #include "EditorAppContext.h"
 #include "PluEngine/Application.h"
+#include "PluEngine/Core/Reflection/TypeTraits.h"
 #include "PluEngine/AssetTypes/Material/Material.h"
 
 extern Plu::ApplicationInfo* gApplicationInfo;
@@ -32,8 +33,9 @@ void Plu::MaterialDetailsPanel::OnUpdate(float deltaTime)
 		TUsePointer<MaterialInfo> material = gApplicationInfo->AppAssetManager->GetAssetData(GetParentViewport()->GetAssetDescriptor());
 		if (material)
 		{
-			// Materials carry no data until the Vulkan material model exists.
-			ImGui::TextDisabled("No material properties");
+			if (TypeSerializer<TypeInfo*>::EditorControl(MaterialInfo::GetStaticClass(), material.GetRaw())) {
+				PanelChangedAsset();
+			}
 		}
 	}
 	EndPanel();

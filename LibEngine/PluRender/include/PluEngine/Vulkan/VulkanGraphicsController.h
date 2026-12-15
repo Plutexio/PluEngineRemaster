@@ -11,11 +11,13 @@
 #include "VulkanGraphicsController.generated.h"
 #include "Buffers/Buffer.h"
 #include "Buffers/PushConstantsBuffer.h"
+#include "Objects/GraphicsPipeline.h"
 #include "PluSTL/Concurrent/ConcurrentArray.h"
 #include "PluSTL/Concurrent/ConcurrentHashSet.h"
 
 namespace Plu
 {
+    struct ShaderInfo;
     class TextureImage;
     class VertexBuffer;
     class IndexBuffer;
@@ -64,13 +66,15 @@ namespace Plu
         VkDescriptorSetLayout mDescriptorSetLayout = nullptr;
         VkDescriptorSet mDescriptorSet = nullptr;
 
-        ConcurrentArray<TUsePointer<VulkanShader>> mShaders;
-        ConcurrentArray<TUsePointer<Shader>> mLoadedShaders;
+        ConcurrentHashMap<PluUUIDType, TUsePointer<VulkanShader>> mShaders;
 
         std::atomic_bool mRebuildPipeline = false;
         std::atomic_bool mCommandBuffersStarted = false;
 
         TUsePointer<VulkanImGuiRendererBackend> mImGuiRendererBackend;
+        TUsePointer<GraphicsPipeline> mPurplePipeline;
+
+        ConcurrentHashMap<GraphicsPipelineState, TUsePointer<GraphicsPipeline>> mGraphicsPipelines;
 
         ConcurrentHashSet<PluUUIDType> mMeshesInLoading;
         ConcurrentHashMap<PluUUIDType, std::pair<TOwningPointer<IndexBuffer>, TOwningPointer<VertexBuffer>>> mMeshesBuffers;
@@ -81,8 +85,7 @@ namespace Plu
         ConcurrentArray<std::pair<PluUUIDType, IVec2>> mTargetsToResize;
         DynamicArray<std::pair<UInt8, RenderTargetVkImpl>> mTargetsToDestroy;
 
-        //When any modifications to Pipelines or Shaders happen
-        std::mutex mPipelineShaderMutex;
+        //When any modifications to Shaders happen
         std::mutex mSwapchainMutex;
 
         void CreateInstance();
@@ -98,7 +101,6 @@ namespace Plu
         void CreateSemaphores(TUsePointer<IWindow> window);
 
         void CreatePipelineLayout();
-        void CreatePipeline(bool lockMutex = true);
 
         void CreateDescriptorPool();
         void CreateDescriptorSetLayout();
@@ -110,7 +112,6 @@ namespace Plu
         void CreateFences();
 
         //Internals
-        void LoadShaderInternal(const TUsePointer<Shader>& shader, bool lockMutex);
         void RenderWindow(UInt32 window, UInt32 imageIdx);
         void ResizeRenderTargetImpl(PluUUID uuid, IVec2 size);
         void DestroyRenderTarget(RenderTargetVkImpl rtVkImpl);
@@ -118,7 +119,6 @@ namespace Plu
         bool IsMeshLoaded(PluUUID uuid, bool skeletal);
 
         //Cleanup
-        void DestroyPipeline(bool lockMutex);
         void CleanupAfterWindow(TUsePointer<IWindow> window);
         void CleanupSwapchain(TUsePointer<IWindow> window);
     public:
@@ -132,7 +132,7 @@ namespace Plu
         bool IsReadyToRender() override;
         String APIShaderLangName() override;
 
-        void LoadShader(TUsePointer<Shader> shader) override;
+        void NewShader(TUsePointer<Shader> shader, TUsePointer<ShaderInfo> shaderInfo) override;
         void LoadMesh(TUsePointer<StaticMesh> staticMesh) override;
         void LoadMesh(TUsePointer<SkeletalMesh> skeletalMesh) override;
 

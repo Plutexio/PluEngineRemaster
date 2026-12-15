@@ -623,11 +623,17 @@ void Plu::EngineAssetManager::RelocateAssets(const Path &oldPath, const Path &ne
 
 DynamicArray<Plu::TUsePointer<Plu::AssetDescriptor>> Plu::EngineAssetManager::GetAllAssetDescriptorsOfType(TypeInfo *type)
 {
+    PLU_PROFILE_SCOPE("EngineAssetManager::GetAllAssetDescriptorsOfType");
     std::shared_lock lock(mMutex);
     DynamicArray<TUsePointer<AssetDescriptor>> assetDescriptors;
     for (auto& entry : mAssetMap) {
         if (entry.second->AssetType->IsDerivedOfOrSame(type)) assetDescriptors.PushBack(entry.second);
     }
+    assetDescriptors.Sort([](const TUsePointer<AssetDescriptor>& a, const TUsePointer<AssetDescriptor>& b) {
+        const int byName = std::strcmp(a->AssetName.ToLower().CStr(), b->AssetName.ToLower().CStr());
+        if (byName != 0) return byName < 0;
+        return a->Uuid.getUUID() < b->Uuid.getUUID();
+    });
     return assetDescriptors;
 }
 

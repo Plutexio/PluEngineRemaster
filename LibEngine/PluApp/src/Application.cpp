@@ -31,6 +31,7 @@
 #include "PluEngine/PluUtils.h"
 #include "PluEngine/Gameplay/Scenes/SceneManager.h"
 #include "PluBase/ThreadAffinity.h"
+#include "PluEngine/PluPaths.h"
 #include "PluEngine/Core/Reflection/TypeTraits.h"
 #include "PluEngine/ThreadPool/ThreadPool.h"
 #include "PluEngine/Core/Reflection/TypeTraits.h"
@@ -38,6 +39,7 @@
 #include "PluEngine/Render/SceneRenderer.h"
 #include "PluEngine/Render/ImGui/ImGuiManager.h"
 #include "PluEngine/Render/Shaders/ShaderManager.h"
+#include "PluEngine/AssetTypes/ShaderInfo/ShaderInfo.h"
 #include "PluEngine/Vulkan/VulkanGraphicsController.h"
 
 extern void InitPluCoreReflection();
@@ -160,7 +162,12 @@ namespace Plu
 
         Path purpleShaderPath = GetEngineResourcesDir().ToString().ToNarrow();
         purpleShaderPath /= "EngineAssets/Shaders/PurpleColor.slang";
-        mApplicationInfo.AppShaderManager->CompileShader(purpleShaderPath, true);
+        Path purpleShaderAssetPath = purpleShaderPath.GetParentPath();
+        purpleShaderAssetPath /= String("PurpleColor") + PLU_ASSET_EXT;
+        mApplicationInfo.AppAssetManager->LoadAssetDescriptor(purpleShaderAssetPath);
+        mApplicationInfo.AppAssetManager->LoadAssetData(mApplicationInfo.AppAssetManager->GetAssetDescriptor(purpleShaderAssetPath));
+        TUsePointer<ShaderInfo> shaderInfo = mApplicationInfo.AppAssetManager->GetAssetData(purpleShaderAssetPath);
+        mApplicationInfo.AppShaderManager->LoadShader(shaderInfo);
 
         PLU_CORE_TRACE("Engine Initialized Successfully!");
         PLU_TIMER_END("EngineInit");

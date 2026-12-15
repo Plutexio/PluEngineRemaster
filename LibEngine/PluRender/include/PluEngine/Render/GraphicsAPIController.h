@@ -14,6 +14,7 @@
 
 namespace Plu
 {
+    struct ShaderInfo;
     class SceneRenderer;
     struct RenderTargetInfo;
     struct SkeletalMesh;
@@ -46,7 +47,7 @@ namespace Plu
         virtual bool IsReadyToRender() = 0;
         virtual String APIShaderLangName() = 0;
 
-        virtual void LoadShader(TUsePointer<Shader> shader) = 0;
+        virtual void NewShader(TUsePointer<Shader> shader, TUsePointer<ShaderInfo> shaderInfo) = 0;
         virtual void LoadMesh(TUsePointer<StaticMesh> staticMesh) = 0;
         virtual void LoadMesh(TUsePointer<SkeletalMesh> skeletalMesh) = 0;
         virtual PluUUID CreateRenderTarget(RenderTargetInfo *renderTargetInfo) = 0;
