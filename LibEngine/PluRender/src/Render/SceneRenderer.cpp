@@ -125,7 +125,8 @@ void Plu::SceneRenderer::RenderScene(TUsePointer<SceneWorld> world, DynamicArray
             if (staticMeshComponent->GetMaterial()) {
                 if (staticMeshComponent->GetMaterial()->MaterialShader) {
                     renderItem.Shader = staticMeshComponent->GetMaterial()->MaterialShader->Uuid;
-                    mAppInfo->AppShaderManager->LoadShader(mAppInfo->AppAssetManager->GetAssetData(renderItem.Shader));
+                    TUsePointer<ShaderInfo> shaderInfo = mAppInfo->AppAssetManager->GetAssetData(renderItem.Shader);
+                    mAppInfo->AppShaderManager->LoadShader(shaderInfo);
                 }
             }
             UInt64 idx = renderView->Instances.Size();

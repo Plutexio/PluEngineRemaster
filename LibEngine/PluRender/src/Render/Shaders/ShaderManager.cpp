@@ -50,6 +50,15 @@ void InitWorkerThread()
     gSlangGlobalSession->createSession(sessionDesc, gSlangSession.writeRef());
 }
 
+void Plu::ShaderManager::LoadParameters(PluUUID shaderUuid, Path parametersPath)
+{
+    DynamicArray<ShaderParameter> parameters;
+    std::optional<JSON> j = DiskManager::LoadJson(parametersPath.ToString().ToWide());
+    if (!j.has_value()) return;
+    TypeSerializer<DynamicArray<ShaderParameter>>::Deserialize(mAppInfo->ConstructDeserializationContext(), j.value(), &parameters);
+    mShaderParameters.Insert(shaderUuid, parameters);
+}
+
 Plu::Path Plu::ShaderManager::CompileShaderOnWorker(Path slangPath, ApplicationInfo* appInfo)
 {
     if (!appInfo->AppGraphicsApiController) {
@@ -122,6 +131,7 @@ Plu::Path Plu::ShaderManager::CompileShaderOnWorker(Path slangPath, ApplicationI
                 "UInt16",
             };
 
+
             PLU_CORE_INFO("Shader Param {}, Type {}, numElements {}", name, scalarStrings[scalarType], numElements);
             ShaderParameter param;
             param.Name = name;
@@ -181,6 +191,10 @@ void Plu::ShaderManager::CompileShader(TUsePointer<ShaderInfo> shaderInfo)
 void Plu::ShaderManager::CompileShader(TUsePointer<Shader> shader, PluUUIDType uuid)
 {
     Path res = CompileShaderOnWorker(shader->GetPathToSlang(), mAppInfo);
+    PathW paramsPath = ShaderCacheAdapter::GetInstance()->RequestPathForCache().ToString().ToWide();
+    paramsPath /= L"ShaderParameters";
+    paramsPath /= StringW::Format(L"{0}.json", shader->GetPathToSlang().GetStem().ToWide());
+    LoadParameters(uuid, paramsPath.ToString().ToNarrow());
     if (res == "") return;
     shader->mPathToAPILang = res;
     mShaders.Insert(uuid, shader);

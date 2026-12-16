@@ -17,6 +17,7 @@
 
 namespace Plu
 {
+    struct ShaderParameter;
     struct ShaderInfo;
     class Shader;
     PLU_CLASS()
@@ -27,7 +28,9 @@ namespace Plu
         ApplicationInfo* mAppInfo = nullptr;
         HashMap<PluUUIDType, TUsePointer<ShaderInfo>> mShaderInfos;
         ConcurrentHashMap<PluUUIDType, TUsePointer<Shader>> mShaders;
+        ConcurrentHashMap<PluUUIDType, DynamicArray<ShaderParameter>> mShaderParameters;
 
+        void LoadParameters(PluUUID shaderUuid, Path parametersPath);
         Path CompileShaderOnWorker(Path slangPath, ApplicationInfo* appInfo);
         void CompileShader(TUsePointer<Shader> shader, PluUUIDType uuid);
     public:
