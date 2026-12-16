@@ -23,8 +23,12 @@ bool TUsePointerAssetUI_Impl(void *value, String name, TypeInfo *typeInfo)
     TUsePointer<EngineAssetManager> assetManager = TypeRegistry::GetInstance()->GetAssetManager();
     TUsePointer<EngineObjectManager> engineObjectManager = TypeRegistry::GetInstance()->GetObjectManager();
 
+    // Cache per asset type, never per field address: a property with a Getter/Setter is edited
+    // through a scratch copy allocated anew every frame, so its address changes frame to frame.
+    // Keying on it made the picker alternate between lists fetched at different times (an asset
+    // created in between appeared and vanished every frame) and grew this map without bound.
     static HashMap<String, DynamicArray<TUsePointer<AssetDescriptor>>> allAssetsPerField;
-    String mapKey = name + typeInfo->TypeName + String::FromInt(reinterpret_cast<UInt64>(value));
+    const String& mapKey = typeInfo->TypeName;
     if (!allAssetsPerField.Contains(mapKey)) {
         allAssetsPerField[mapKey] = assetManager->GetAllAssetDescriptorsOfType(typeInfo);
     }
