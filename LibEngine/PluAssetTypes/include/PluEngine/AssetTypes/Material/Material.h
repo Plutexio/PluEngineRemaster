@@ -8,10 +8,27 @@
 #include "PluEngine/Core.h"
 #include "PluEngine/Core/IAssetData.h"
 #include "Material.generated.h"
+#include "PluEngine/AssetTypes/ShaderInfo/ShaderInfo.h"
 
 namespace Plu
 {
     struct ShaderInfo;
+
+    PLU_STRUCT()
+    struct PLUASSETTYPES_API MaterialParameter
+    {
+        REFLECTION_BODY_MATERIALPARAMETER()
+
+        PLU_PROPERTY()
+        ShaderParameter ShaderParam;
+
+        PLU_PROPERTY()
+        PrimitiveTypeInfo* PrimType;
+
+        PLU_PROPERTY()
+        void* Data = nullptr;
+    };
+
     PLU_STRUCT(PyExport)
     struct PLUASSETTYPES_API MaterialInfo : IAssetData
     {
@@ -19,6 +36,9 @@ namespace Plu
 
         PLU_PROPERTY()
         TUsePointer<ShaderInfo> MaterialShader;
+
+        PLU_PROPERTY()
+        DynamicArray<MaterialParameter> Parameters;
     };
 }
 

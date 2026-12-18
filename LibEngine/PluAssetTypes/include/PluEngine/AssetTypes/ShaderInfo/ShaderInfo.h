@@ -26,6 +26,9 @@ namespace Plu
 
         PLU_PROPERTY()
         int Offset = 1;
+
+        PLU_PROPERTY()
+        PluUUID Uuid;
     };
 
     PLU_STRUCT()

@@ -223,15 +223,18 @@ void Plu::ShaderManager::ScanDirectory(Path dir)
     }
 }
 
-UInt64 Plu::ShaderManager::GetBufferSizeForShader(PluUUID shaderUUID)
-{
+UInt64 Plu::ShaderManager::GetBufferSizeForShader(const PluUUID &shaderUUID) const {
     DynamicArray<ShaderParameter> params;
     if (!mShaderParameters.Find(shaderUUID, params)) return 0;
+    UInt64 bufferSize = 0;
     for (const ShaderParameter& param: params) {
         PrimitiveTypeInfo* primType = TypeRegistry::GetInstance()->FindPrimitiveByName(param.Type);
         if (!primType) return 0;
-        //TODO tomorrow dell
+        UInt64 size = primType->TypeSize;
+        size *= param.NumElements;
+        bufferSize += size;
     }
+    return bufferSize;
 }
 
 bool Plu::ShaderManager::IsShaderLoaded(PluUUID &uuid) const

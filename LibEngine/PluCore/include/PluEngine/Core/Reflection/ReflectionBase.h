@@ -132,6 +132,7 @@ namespace Plu
 	struct PLUCORE_API PrimitiveTypeInfo
 	{
 		String TypeName;
+		UInt64 TypeSize;
 
 		EditorFn EditorControlPtr = nullptr;
 		SerializeFn SerializePtr = nullptr;
@@ -142,6 +143,8 @@ namespace Plu
 
 		FromPythonFn FromPythonPtr = nullptr;
 		ToPythonFn ToPythonPtr = nullptr;
+
+		CopyFn CopyPtr = nullptr;
 	};
 
 	struct PLUCORE_API TypeInfo
@@ -401,11 +404,16 @@ namespace Plu
 	template<typename T>
 	void TypeRegistry::AddPrimitiveType(const String& name)
 	{
+		static_assert(std::is_copy_assignable_v<T>, "Invalid Primitive T");
+
 		PrimitiveTypeInfo* typeInfo = new PrimitiveTypeInfo();
 		typeInfo->TypeName = name;
+		typeInfo->TypeSize = sizeof(T);
 		typeInfo->EditorControlPtr = TypeSerializer<T>::EditorControl;
 		typeInfo->DeserializePtr = TypeSerializer<T>::Deserialize;
 		typeInfo->SerializePtr = TypeSerializer<T>::Serialize;
+
+		typeInfo->CopyPtr = [](const void* src, void* dst) {*static_cast<T*>(dst) = *static_cast<const T*>(src);};
 
 		typeInfo->ConstructScratchPtr = []() -> void* {return new T();};
 		typeInfo->DestroyScratchPtr = [](void* p) {delete static_cast<T*>(p);};

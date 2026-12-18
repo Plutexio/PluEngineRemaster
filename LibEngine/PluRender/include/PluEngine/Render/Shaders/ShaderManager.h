@@ -43,7 +43,7 @@ namespace Plu
         void CompileShader(TUsePointer<ShaderInfo> shaderInfo);
         void ScanDirectory(Path dir);
 
-        UInt64 GetBufferSizeForShader(PluUUID shaderUUID);
+        UInt64 GetBufferSizeForShader(const PluUUID &shaderUUID) const;
 
         bool IsShaderLoaded(PluUUID& uuid) const;
         void LoadShader(TUsePointer<ShaderInfo> shaderInfo);
