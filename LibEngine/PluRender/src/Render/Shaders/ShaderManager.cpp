@@ -176,6 +176,8 @@ Plu::ShaderManager::~ShaderManager() = default;
 void Plu::ShaderManager::Init(ApplicationInfo *appInfo)
 {
     mAppInfo = appInfo;
+
+
 }
 
 void Plu::ShaderManager::CompileShader(TUsePointer<ShaderInfo> shaderInfo)
