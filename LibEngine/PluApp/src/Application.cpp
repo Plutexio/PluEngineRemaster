@@ -223,10 +223,10 @@ namespace Plu
                 PLU_PROFILE_SCOPE("Graphics API OnUpdate");
                 mApplicationInfo.AppGraphicsApiController->OnUpdate(deltaTime);
             }
-            // Exit wins over travel: there is no point in loading a world for a game that is ending.
             if (mGameExitRequested) ProcessGameExitRequest();
             else if (mApplicationInfo.AppScenesManager) mApplicationInfo.AppScenesManager->ProcessPendingConnect();
             mApplicationInfo.AppWindowsManager->ProcessClosingWindows();
+            mApplicationInfo.AppShaderManager->OnUpdate(deltaTime);
 
             exportProfilerIfDue(deltaTime);
         }

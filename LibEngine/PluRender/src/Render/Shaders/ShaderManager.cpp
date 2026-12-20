@@ -56,7 +56,7 @@ void Plu::ShaderManager::LoadParameters(PluUUID shaderUuid, Path parametersPath)
     std::optional<JSON> j = DiskManager::LoadJson(parametersPath.ToString().ToWide());
     if (!j.has_value()) return;
     TypeSerializer<DynamicArray<ShaderParameter>>::Deserialize(mAppInfo->ConstructDeserializationContext(), j.value(), &parameters);
-    mShaderParameters.Insert(shaderUuid, parameters);
+    mPendingParameterLoads.PushBack({shaderUuid, std::move(parameters)});
 }
 
 Plu::Path Plu::ShaderManager::CompileShaderOnWorker(Path slangPath, ApplicationInfo* appInfo)
@@ -176,8 +176,20 @@ Plu::ShaderManager::~ShaderManager() = default;
 void Plu::ShaderManager::Init(ApplicationInfo *appInfo)
 {
     mAppInfo = appInfo;
+}
 
-
+void Plu::ShaderManager::OnUpdate(float deltaTime)
+{
+    Queue<std::pair<PluUUIDType, DynamicArray<ShaderParameter>>> results;
+    mPendingParameterLoads.Drain(results);
+    std::pair<PluUUIDType, DynamicArray<ShaderParameter>> result;
+    while (results.TryPopFront(result)) {
+        TUsePointer<ShaderInfo> info = mShaderInfos[result.first];
+        if (!info) continue;
+        info->Parameters = std::move(result.second);
+        UInt64 uuid = result.first;
+        GetObjectEventDispatcher()->Dispatch("ShaderParametersLoaded", &uuid);
+    }
 }
 
 void Plu::ShaderManager::CompileShader(TUsePointer<ShaderInfo> shaderInfo)
@@ -227,9 +239,10 @@ void Plu::ShaderManager::ScanDirectory(Path dir)
 
 UInt64 Plu::ShaderManager::GetBufferSizeForShader(const PluUUID &shaderUUID) const {
     DynamicArray<ShaderParameter> params;
-    if (!mShaderParameters.Find(shaderUUID, params)) return 0;
+    auto info = mShaderInfos.Find(shaderUUID);
+    if (!info) return 0;
     UInt64 bufferSize = 0;
-    for (const ShaderParameter& param: params) {
+    for (const ShaderParameter& param : info->GetRaw()->Parameters) {
         PrimitiveTypeInfo* primType = TypeRegistry::GetInstance()->FindPrimitiveByName(param.Type);
         if (!primType) return 0;
         UInt64 size = primType->TypeSize;

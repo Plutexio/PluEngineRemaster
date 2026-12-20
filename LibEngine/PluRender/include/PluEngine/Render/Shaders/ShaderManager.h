@@ -14,6 +14,7 @@
 #include "ShaderManager.generated.h"
 #include "PluBase/PluUUID.h"
 #include "PluSTL/Concurrent/ConcurrentArray.h"
+#include "PluSTL/Concurrent/ConcurrentQueue.h"
 
 namespace Plu
 {
@@ -28,7 +29,7 @@ namespace Plu
         ApplicationInfo* mAppInfo = nullptr;
         HashMap<PluUUIDType, TUsePointer<ShaderInfo>> mShaderInfos;
         ConcurrentHashMap<PluUUIDType, TUsePointer<Shader>> mShaders;
-        ConcurrentHashMap<PluUUIDType, DynamicArray<ShaderParameter>> mShaderParameters;
+        ConcurrentQueue<std::pair<PluUUIDType, DynamicArray<ShaderParameter>>> mPendingParameterLoads;
 
         void LoadParameters(PluUUID shaderUuid, Path parametersPath);
         Path CompileShaderOnWorker(Path slangPath, ApplicationInfo* appInfo);
@@ -38,6 +39,7 @@ namespace Plu
         ~ShaderManager() override;
 
         void Init(ApplicationInfo* appInfo);
+        void OnUpdate(float deltaTime);
 
         //No thread lock, can call from every thread, note that it needs to be loaded first
         void CompileShader(TUsePointer<ShaderInfo> shaderInfo);

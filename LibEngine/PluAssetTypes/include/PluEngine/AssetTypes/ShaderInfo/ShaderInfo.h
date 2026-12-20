@@ -37,6 +37,9 @@ namespace Plu
         REFLECTION_BODY_SHADERINFO()
 
         PLU_PROPERTY()
+        DynamicArray<ShaderParameter> Parameters;
+
+        PLU_PROPERTY()
         Path RelativePathToSlang;
     };
 }
