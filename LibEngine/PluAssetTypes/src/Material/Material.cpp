@@ -7,9 +7,9 @@
 void Plu::MaterialInfo::SyncParameters(const DynamicArray<ShaderParameter>& shaderParams)
 {
        DynamicArray<MaterialParameter> parametersToDestroy;
-       for (const auto& matParam : Parameters) {
+       for (const auto &matParam: Parameters) {
               bool paramOk = false;
-              for (const auto& shaderParam : shaderParams) {
+              for (const auto &shaderParam: shaderParams) {
                      if (matParam.ShaderParam.Name == shaderParam.Name &&
                          matParam.ShaderParam.Type == shaderParam.Type) {
                             paramOk = true;
@@ -20,9 +20,9 @@ void Plu::MaterialInfo::SyncParameters(const DynamicArray<ShaderParameter>& shad
                      parametersToDestroy.PushBack(matParam);
               }
        }
-       for (const auto& paramToDestroy : parametersToDestroy) {
+       for (const auto &paramToDestroy: parametersToDestroy) {
               paramToDestroy.PrimType->DestroyScratchPtr(paramToDestroy.Data);
-              Parameters.RemoveIf([paramToDestroy](const MaterialParameter& param) -> bool {
+              Parameters.RemoveIf([paramToDestroy](const MaterialParameter &param) -> bool {
                      return param.ShaderParam.Name == paramToDestroy.ShaderParam.Name &&
                             param.ShaderParam.Type == paramToDestroy.ShaderParam.Type;
               });

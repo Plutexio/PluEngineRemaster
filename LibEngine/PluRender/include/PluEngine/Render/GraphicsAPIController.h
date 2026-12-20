@@ -56,6 +56,8 @@ namespace Plu
         virtual bool IsMeshLoaded(TUsePointer<StaticMesh> staticMesh) = 0;
         virtual bool IsMeshLoaded(TUsePointer<SkeletalMesh> skeletalMesh) = 0;
 
+        virtual PluUUID CreateBufferForMaterial(UInt64 size) = 0;
+
         virtual void RenderView(RenderView* renderView) = 0;
 
         virtual void HandleNewWindow(TUsePointer<IWindow> window) = 0;

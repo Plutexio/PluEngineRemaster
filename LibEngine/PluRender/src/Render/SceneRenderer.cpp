@@ -123,7 +123,9 @@ void Plu::SceneRenderer::RenderScene(TUsePointer<SceneWorld> world, DynamicArray
                 mAppInfo->AppGraphicsApiController->LoadMesh(staticMeshComponent->GetStaticMesh());
             }
             if (staticMeshComponent->GetMaterial()) {
+                PluUUID bufferUuid = mAppInfo->AppShaderManager->ResolveMaterialForRender(staticMeshComponent->GetMaterial());
                 if (staticMeshComponent->GetMaterial()->MaterialShader) {
+                    renderItem.MaterialBuffer = bufferUuid;
                     renderItem.Shader = staticMeshComponent->GetMaterial()->MaterialShader->Uuid;
                     TUsePointer<ShaderInfo> shaderInfo = mAppInfo->AppAssetManager->GetAssetData(renderItem.Shader);
                     mAppInfo->AppShaderManager->LoadShader(shaderInfo);

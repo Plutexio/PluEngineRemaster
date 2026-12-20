@@ -18,6 +18,7 @@
 
 namespace Plu
 {
+    struct MaterialInfo;
     struct ShaderParameter;
     struct ShaderInfo;
     class Shader;
@@ -30,6 +31,7 @@ namespace Plu
         HashMap<PluUUIDType, TUsePointer<ShaderInfo>> mShaderInfos;
         ConcurrentHashMap<PluUUIDType, TUsePointer<Shader>> mShaders;
         ConcurrentQueue<std::pair<PluUUIDType, DynamicArray<ShaderParameter>>> mPendingParameterLoads;
+        ConcurrentHashMap<PluUUIDType, PluUUIDType> mBufferPerMaterial;
 
         void LoadParameters(PluUUID shaderUuid, Path parametersPath);
         Path CompileShaderOnWorker(Path slangPath, ApplicationInfo* appInfo);
@@ -40,6 +42,8 @@ namespace Plu
 
         void Init(ApplicationInfo* appInfo);
         void OnUpdate(float deltaTime);
+
+        PluUUID ResolveMaterialForRender(TUsePointer<MaterialInfo> material);
 
         //No thread lock, can call from every thread, note that it needs to be loaded first
         void CompileShader(TUsePointer<ShaderInfo> shaderInfo);

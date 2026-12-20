@@ -760,6 +760,11 @@ bool Plu::VulkanGraphicsController::IsMeshLoaded(TUsePointer<SkeletalMesh> skele
     return false;
 }
 
+Plu::PluUUID Plu::VulkanGraphicsController::CreateBufferForMaterial(UInt64 size)
+{
+    return 0;
+}
+
 void Plu::VulkanGraphicsController::RenderView(Plu::RenderView *renderView)
 {
     if (!mCommandBuffersStarted.load(std::memory_order_relaxed)) {

@@ -21,6 +21,7 @@ namespace Plu
     {
         REFLECTION_BODY_RENDERITEM()
 
+        PluUUID MaterialBuffer;
         PluUUID Shader;
         GPUMeshHandle Mesh;
         UInt32 FirstInstance;

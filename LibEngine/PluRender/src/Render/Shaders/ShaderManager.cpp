@@ -5,21 +5,22 @@
 #include "PluEngine/Render/Shaders/ShaderManager.h"
 
 #include "PluBase/ThreadAffinity.h"
-#include "PluEngine/PluPaths.h"
-#include "PluEngine/PluUtils.h"
 #include "PluEngine/AssetCore/EngineAssetManager.h"
+#include "PluEngine/AssetTypes/Material/Material.h"
 #include "PluEngine/AssetTypes/ShaderInfo/ShaderInfo.h"
 #include "PluEngine/Core/ApplicationInfo.h"
 #include "PluEngine/Core/DiskManager.h"
-#include "PluEngine/Core/Reflection/TypeTraits.h"
 #include "PluEngine/Core/Objects/EngineObjectManager.h"
+#include "PluEngine/Core/Reflection/TypeTraits.h"
+#include "PluEngine/PluPaths.h"
+#include "PluEngine/PluUtils.h"
 #include "PluEngine/Render/GraphicsAPIController.h"
+#include "PluEngine/Render/Shaders/Shader.h"
 #include "PluEngine/Render/Shaders/ShaderCacheAdapter.h"
 #include "PluEngine/ThreadPool/ThreadPool.h"
+#include "PluEngine/Vulkan/VulkanGraphicsController.h"
 #include "PluSTL/Path/FSUtils.h"
 #include "PluSTL/Pointers/ThreadObjectCreation.h"
-#include "PluEngine/Render/Shaders/Shader.h"
-#include "PluEngine/Vulkan/VulkanGraphicsController.h"
 
 thread_local Slang::ComPtr<slang::IGlobalSession> gSlangGlobalSession;
 thread_local DynamicArray<slang::TargetDesc> gSlangTargets;
@@ -187,9 +188,18 @@ void Plu::ShaderManager::OnUpdate(float deltaTime)
         TUsePointer<ShaderInfo> info = mShaderInfos[result.first];
         if (!info) continue;
         info->Parameters = std::move(result.second);
-        UInt64 uuid = result.first;
-        GetObjectEventDispatcher()->Dispatch("ShaderParametersLoaded", &uuid);
     }
+}
+Plu::PluUUID Plu::ShaderManager::ResolveMaterialForRender(TUsePointer<MaterialInfo> material)
+{
+    if (mBufferPerMaterial.Contains(material->Uuid)) {
+        return mBufferPerMaterial.FindOr(material->Uuid, 0);
+    }
+    mAppInfo->AppThreadPool->Run([material, this]() {
+        PluUUID uuid = mAppInfo->AppGraphicsApiController->CreateBufferForMaterial(GetBufferSizeForShader(material->MaterialShader->Uuid));
+        mBufferPerMaterial.Insert(material->Uuid, uuid);
+    });
+    return 0;
 }
 
 void Plu::ShaderManager::CompileShader(TUsePointer<ShaderInfo> shaderInfo)
