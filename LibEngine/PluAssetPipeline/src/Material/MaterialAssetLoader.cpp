@@ -12,18 +12,8 @@
 #include "PluEngine/Core/Reflection/ReflectionBase.h"
 #include "PluEngine/Core/Reflection/TypeTraits.h"
 
-// MOCKUP. Intended on-disk layout:
-// {
-//   "typeName": "MaterialInfo", "uuid": ..., <reflected MaterialInfo properties>,
-//   "parameters": [ { "shaderParam": <reflected ShaderParameter>, "value": <primitive JSON> }, ... ]
-// }
-// "value" is written by the PrimitiveTypeInfo named in ShaderParameter::Type.
-//
 // TODO(material):
-//  - array parameters (ShaderParameter::NumElements > 1): Data holds a single element for now
-//  - ownership of MaterialParameter::Data (free it through PrimitiveTypeInfo::DestroyScratchPtr)
-//  - MaterialParameter::PrimType is not filled in yet; save looks the type up by name instead
-//  - reconcile the stored parameters with the shader's current parameter list (ShaderManager, PluRender)
+//  - ownership of MaterialParameter::Data (free it through PrimitiveTypeInfo::DestroyScratchArrayPtr)
 
 Plu::String Plu::MaterialAssetLoader::GetSupportedAssetType()
 {
@@ -55,7 +45,7 @@ bool Plu::MaterialAssetLoader::LoadAssetData(TUsePointer<AssetDescriptor> assetD
         for (const JSON& parameterJson : jsonOpt.value()["parameters"]) {
             if (!parameterJson.contains("shaderParam")) continue;
 
-            MaterialParameter parameter;
+            MaterialParameter parameter{};
             TypeSerializer<TypeInfo*>::Deserialize(&dc, parameterJson["shaderParam"],
                                                    ShaderParameter::GetStaticClass(), &parameter.ShaderParam);
 
@@ -65,15 +55,24 @@ bool Plu::MaterialAssetLoader::LoadAssetData(TUsePointer<AssetDescriptor> assetD
                               parameter.ShaderParam.Name.CStr(), parameter.ShaderParam.Type.CStr());
                 continue;
             }
-            if (parameter.ShaderParam.NumElements != 1) {
-                PLU_CORE_WARN("Material load: array parameter '{}' is not supported yet, skipping",
-                              parameter.ShaderParam.Name.CStr());
-                continue;
-            }
+            parameter.PrimType = primType;
 
-            parameter.Data = primType->ConstructScratchPtr();
-            if (parameterJson.contains("value"))
+            const UInt64 elementCount = std::max(parameter.ShaderParam.NumElements, 1);
+            parameter.Data = primType->ConstructScratchArrayPtr(elementCount);
+            if (parameterJson.contains("value")) {
                 primType->DeserializePtr(&dc, parameterJson["value"], parameter.Data);
+            } else if (parameterJson.contains("values")) {
+                const JSON& valuesJson = parameterJson["values"];
+                if (valuesJson.size() != elementCount) {
+                    PLU_CORE_WARN("Material load: parameter '{}' has {} stored values, expected {}",
+                                  parameter.ShaderParam.Name.CStr(), valuesJson.size(), elementCount);
+                }
+                char* itemData = static_cast<char*>(parameter.Data);
+                const UInt64 valueCount = std::min<UInt64>(valuesJson.size(), elementCount);
+                for (UInt64 i = 0; i < valueCount; i++) {
+                    primType->DeserializePtr(&dc, valuesJson[i], itemData + i * primType->TypeSize);
+                }
+            }
 
             material->Parameters.PushBack(parameter);
         }
@@ -107,7 +106,7 @@ bool Plu::MaterialAssetLoader::DispatchAssetSave(TUsePointer<AssetDescriptor> as
 
     json["parameters"] = JSON::array();
     for (MaterialParameter& parameter : material->Parameters) {
-        PrimitiveTypeInfo* primType = TypeRegistry::GetInstance()->FindPrimitiveByName(parameter.ShaderParam.Type);
+        PrimitiveTypeInfo* primType = parameter.PrimType;
         if (!primType || !parameter.Data) {
             PLU_CORE_WARN("Material save: parameter '{}' has no type or value, skipping",
                           parameter.ShaderParam.Name.CStr());
@@ -117,7 +116,16 @@ bool Plu::MaterialAssetLoader::DispatchAssetSave(TUsePointer<AssetDescriptor> as
         JSON parameterJson;
         parameterJson["shaderParam"] = TypeSerializer<TypeInfo*>::Serialize(ShaderParameter::GetStaticClass(),
                                                                             &parameter.ShaderParam);
-        parameterJson["value"] = primType->SerializePtr(parameter.Data);
+        const int elementCount = std::max(parameter.ShaderParam.NumElements, 1);
+        if (elementCount == 1) {
+            parameterJson["value"] = primType->SerializePtr(parameter.Data);
+        } else {
+            parameterJson["values"] = JSON::array();
+            char* valueData = static_cast<char *>(parameter.Data);
+            for (int i = 0; i < elementCount; i++) {
+                parameterJson["values"].push_back(primType->SerializePtr(valueData + i * primType->TypeSize));
+            }
+        }
         json["parameters"].push_back(parameterJson);
     }
 

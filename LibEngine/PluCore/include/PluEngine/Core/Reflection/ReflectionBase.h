@@ -51,6 +51,8 @@ namespace Plu
 
 	using ConstructScratchFn = void* (*)();
 	using DestroyScratchFn   = void  (*)(void* ptr);
+	using ConstructScratchArrayFn = void* (*)(UInt64 count);
+	using DestroyScratchArrayFn   = void  (*)(void* ptr);
 
 	using FromPythonFn = void (*)(pybind11::handle source, void* outValue);
 	using ToPythonFn = pybind11::object (*)(void* value);
@@ -140,6 +142,8 @@ namespace Plu
 
 		ConstructScratchFn ConstructScratchPtr = nullptr;
 		DestroyScratchFn DestroyScratchPtr = nullptr;
+		ConstructScratchArrayFn ConstructScratchArrayPtr = nullptr;
+		DestroyScratchArrayFn DestroyScratchArrayPtr = nullptr;
 
 		FromPythonFn FromPythonPtr = nullptr;
 		ToPythonFn ToPythonPtr = nullptr;
@@ -417,6 +421,8 @@ namespace Plu
 
 		typeInfo->ConstructScratchPtr = []() -> void* {return new T();};
 		typeInfo->DestroyScratchPtr = [](void* p) {delete static_cast<T*>(p);};
+		typeInfo->ConstructScratchArrayPtr = [](UInt64 count) -> void* {return new T[count]();};
+		typeInfo->DestroyScratchArrayPtr = [](void* p) {delete[] static_cast<T*>(p);};
 
 		typeInfo->ToPythonPtr = [](void* value) -> pybind11::object {return pybind11::cast(*static_cast<T*>(value));};
 		typeInfo->FromPythonPtr = [](pybind11::handle source, void* outValue) {*static_cast<T*>(outValue) = source.cast<T>();};

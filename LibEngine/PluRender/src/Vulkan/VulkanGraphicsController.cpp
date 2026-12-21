@@ -30,7 +30,9 @@
 
 #include <cstring>
 
+#include "PluEngine/AssetCore/EngineAssetManager.h"
 #include "PluEngine/AssetTypes/ShaderInfo/ShaderInfo.h"
+#include "PluEngine/AssetTypes/Material/Material.h"
 #include "PluEngine/Vulkan/Objects/GraphicsPipeline.h"
 #include "PluEngine/Vulkan/Utils/ImageUtils.h"
 
@@ -760,11 +762,6 @@ bool Plu::VulkanGraphicsController::IsMeshLoaded(TUsePointer<SkeletalMesh> skele
     return false;
 }
 
-Plu::PluUUID Plu::VulkanGraphicsController::CreateBufferForMaterial(UInt64 size)
-{
-    return 0;
-}
-
 void Plu::VulkanGraphicsController::RenderView(Plu::RenderView *renderView)
 {
     if (!mCommandBuffersStarted.load(std::memory_order_relaxed)) {
@@ -855,7 +852,8 @@ void Plu::VulkanGraphicsController::RenderView(Plu::RenderView *renderView)
         if (!IsMeshLoaded(opaqueItem->Mesh, false)) {
             continue;
         }
-        PluUUID shaderUuid = opaqueItem->Shader;
+        TUsePointer<MaterialInfo> material = mAppInfo->AppAssetManager->GetAssetData(opaqueItem->Material);
+        PluUUID shaderUuid = material->MaterialShader->Uuid;
         TUsePointer<GraphicsPipeline> pipelineToUse;
         state.Shader = mShaders.FindOr(shaderUuid, nullptr);
         if (state.Shader) {

@@ -22,10 +22,8 @@ namespace Plu
         PLU_PROPERTY()
         ShaderParameter ShaderParam;
 
-        PLU_PROPERTY()
         PrimitiveTypeInfo* PrimType = nullptr;
 
-        PLU_PROPERTY()
         void* Data = nullptr;
     };
 
@@ -37,7 +35,6 @@ namespace Plu
         PLU_PROPERTY()
         TUsePointer<ShaderInfo> MaterialShader;
 
-        PLU_PROPERTY()
         DynamicArray<MaterialParameter> Parameters;
 
         void SyncParameters(const DynamicArray<ShaderParameter>& shaderParams);

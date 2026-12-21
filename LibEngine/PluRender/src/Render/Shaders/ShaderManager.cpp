@@ -177,6 +177,18 @@ Plu::ShaderManager::~ShaderManager() = default;
 void Plu::ShaderManager::Init(ApplicationInfo *appInfo)
 {
     mAppInfo = appInfo;
+
+    mAppInfo->AppAssetManager->SubscribeToEvent("LoadedAssetData", [this](void* data) {
+        UInt64* assetUuid = static_cast<UInt64 *>(data);
+        TUsePointer<IAssetData> assetData = mAppInfo->AppAssetManager->GetAssetData(*assetUuid);
+        TUsePointer<AssetDescriptor> assetDescriptor = mAppInfo->AppAssetManager->GetAssetDescriptor(*assetUuid);
+        if (!assetDescriptor->AssetType->IsDerivedOfOrSame(MaterialInfo::GetStaticClass())) return;
+        TUsePointer<MaterialInfo> material = assetData;
+        if (!material || !material->MaterialShader) return;
+        TUsePointer<ShaderInfo> shaderInfo = mAppInfo->AppAssetManager->GetAssetData(material->MaterialShader->Uuid);
+        if (!shaderInfo || !shaderInfo->ParametersLoaded) return;
+        material->SyncParameters(shaderInfo->Parameters);
+    });
 }
 
 void Plu::ShaderManager::OnUpdate(float deltaTime)
@@ -188,18 +200,9 @@ void Plu::ShaderManager::OnUpdate(float deltaTime)
         TUsePointer<ShaderInfo> info = mShaderInfos[result.first];
         if (!info) continue;
         info->Parameters = std::move(result.second);
+        info->ParametersLoaded = true;
+        mMaterialsThatUpdated.Remove(result.first);
     }
-}
-Plu::PluUUID Plu::ShaderManager::ResolveMaterialForRender(TUsePointer<MaterialInfo> material)
-{
-    if (mBufferPerMaterial.Contains(material->Uuid)) {
-        return mBufferPerMaterial.FindOr(material->Uuid, 0);
-    }
-    mAppInfo->AppThreadPool->Run([material, this]() {
-        PluUUID uuid = mAppInfo->AppGraphicsApiController->CreateBufferForMaterial(GetBufferSizeForShader(material->MaterialShader->Uuid));
-        mBufferPerMaterial.Insert(material->Uuid, uuid);
-    });
-    return 0;
 }
 
 void Plu::ShaderManager::CompileShader(TUsePointer<ShaderInfo> shaderInfo)
@@ -245,6 +248,22 @@ void Plu::ShaderManager::ScanDirectory(Path dir)
             mAppInfo->AppAssetManager->LoadAssetDescriptor(shaderDescriptorPath);
         }
     }
+}
+void Plu::ShaderManager::ResolveMaterial(TUsePointer<MaterialInfo> materialInfo)
+{
+    if (!materialInfo) return;
+    if (!materialInfo->MaterialShader) return;
+    if (!IsShaderLoaded(materialInfo->MaterialShader->Uuid)) return;
+    if (!materialInfo->MaterialShader->ParametersLoaded) return;
+    PluUUID shaderUUID = materialInfo->MaterialShader->Uuid;
+    HashSet<PluUUIDType>* materials = mMaterialsThatUpdated.Find(shaderUUID);
+    if (!materials) {
+        mMaterialsThatUpdated[shaderUUID] = {materialInfo->Uuid};
+    } else {
+        if (materials->Contains(materialInfo->Uuid)) return;
+        materials->Insert(materialInfo->Uuid);
+    }
+    materialInfo->SyncParameters(materialInfo->MaterialShader->Parameters);
 }
 
 UInt64 Plu::ShaderManager::GetBufferSizeForShader(const PluUUID &shaderUUID) const {

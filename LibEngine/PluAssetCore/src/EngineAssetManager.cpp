@@ -75,6 +75,8 @@ void Plu::EngineAssetManager::LoadJSONAssetData(TUsePointer<AssetDescriptor> ass
         mAssetLoaders[typeName]->DispatchAssetLoad(assetDesc, mApplicationInfo->AppAssetManager,
                                                    mApplicationInfo->AppObjectManager,
                                                    mApplicationInfo->AppScenesManager);
+        UInt64 uuidToSend = assetDesc->Uuid;
+        GetObjectEventDispatcher()->Dispatch("LoadedAssetData", &uuidToSend);
         return;
     }
     TypeInfo* assetType = TypeRegistry::GetInstance()->GetTypeOfName(typeName);

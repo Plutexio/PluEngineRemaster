@@ -143,8 +143,6 @@ namespace Plu
         bool IsMeshLoaded(TUsePointer<StaticMesh> staticMesh) override;
         bool IsMeshLoaded(TUsePointer<SkeletalMesh> skeletalMesh) override;
 
-        PluUUID CreateBufferForMaterial(UInt64 size) override;
-
         void RenderView(Plu::RenderView *renderView) override;
 
         void HandleNewWindow(TUsePointer<IWindow> window) override;
