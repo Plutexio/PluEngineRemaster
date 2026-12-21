@@ -475,6 +475,8 @@ Everything OS-specific that is not a single window lives in `IPlatform` (`Applic
 
 Poza podstawami (`PushBack`/`EmplaceBack`/`Reserve`/`Sort`/`Append`/`Find`/`Contains`/`IndexOf`) tablica ma zestaw utilsów. `InvalidIndex` = `static_cast<SizeType>(-1)` — wartość zwracana przez `IndexOf*` i `GetRandomIndex()` przy braku wyniku.
 
+Built from a brace list (`DynamicArray<int> a = {1, 2, 3};`) and assigned from one: `a = {4, 5};` replaces the contents and keeps the storage when the list fits, so no reallocation. `a = {}` empties it.
+
 **Usuwanie** — jedna rodzina `Remove*`, wspólna z `HashMap`/`HashSet`/`Queue`:
 
 | Funkcja | Opis |
@@ -584,7 +586,7 @@ Bucket count is always a power of two, so the bucket index is a mask rather than
 
 | Funkcja | Opis |
 |---|---|
-| `HashMap(std::initializer_list<std::pair<TKey, TValue>>)` | `HashMap<int, String> m = {{1, "one"}, {2, "two"}};` Reserves up front; a repeated key keeps its **first** value, as `Insert` does. |
+| `HashMap(std::initializer_list<std::pair<TKey, TValue>>)` | `HashMap<int, String> m = {{1, "one"}, {2, "two"}};` Reserves up front; a repeated key keeps its **first** value, as `Insert` does. `m = {{…}}` replaces the contents and reuses the buckets and pooled nodes. |
 | `bool Insert(const TKey&, const TValue&)` / `(TKey&&, TValue&&)` | `false` when the key already exists — the existing value is **not** overwritten. |
 | `bool InsertOrAssign(const TKey&, const TValue&)` / `(…, TValue&&)` | Always writes. `true` = the key was new, `false` = an existing value was replaced. |
 | `template bool Emplace(const TKey&, Args&&...)` | Builds the value in place. Like `Insert`, does nothing when the key exists. |
@@ -618,7 +620,7 @@ rehash once tombstones pass half the capacity.
 
 | Funkcja | Opis |
 |---|---|
-| `HashSet(std::initializer_list<T>)` | `HashSet<String> s = {"a", "b"};` Reserves up front; duplicates collapse. Braces now pick this over `explicit HashSet(std::size_t)`: `HashSet<int> s{64}` is a set holding 64 — write `HashSet<int> s(64)` for a capacity. |
+| `HashSet(std::initializer_list<T>)` | `HashSet<String> s = {"a", "b"};` Reserves up front; duplicates collapse. Braces now pick this over `explicit HashSet(std::size_t)`: `HashSet<int> s{64}` is a set holding 64 — write `HashSet<int> s(64)` for a capacity. `s = {…}` replaces the contents and keeps the slot table. |
 | `bool Insert(const T&)` / `(T&&)` | `false` when the element is already there. |
 | `template bool Emplace(Args&&...)` | Builds the element from the arguments and inserts it. Unlike a map's `Emplace` this cannot skip the construction — a set probes by the value itself — so it saves a named temporary, not the work. |
 | `bool Remove(const T&)` | |
@@ -747,8 +749,8 @@ doing underneath.
 | `Iterator Find(const T&)` / `template Iterator FindIf(Pred)` (+ `const`) | `End()` on a miss. |
 | `bool Contains(const T&)` / `SizeType IndexOf(const T&)` | `IndexOf` returns `InvalidIndex` (`== SizeType(-1)`) on a miss. |
 
-Copy/move construction and assignment, `std::initializer_list` construction and a custom allocator
-all work as on `DynamicArray`. There is no `PushFront`/`PopBack` — it is a queue, not a deque.
+Copy/move construction and assignment, `std::initializer_list` construction and assignment and a
+custom allocator all work as on `DynamicArray`. There is no `PushFront`/`PopBack` — it is a queue, not a deque.
 
 ---
 
@@ -886,7 +888,7 @@ stripe, in index order. Storage and striping come from `Detail::StripedHashTable
 
 | Function | Description |
 |---|---|
-| `ConcurrentHashMap(std::initializer_list<std::pair<TKey, TValue>>)` | As on `HashMap`: a repeated key keeps its first value. |
+| `ConcurrentHashMap(std::initializer_list<std::pair<TKey, TValue>>)` | As on `HashMap`: a repeated key keeps its first value. There is no list `operator=`: other threads would see the map half-filled. `Clear()` and insert instead. |
 | `bool Insert(const TKey&, const TValue&)` / `(TValue&&)` / `(TKey&&, TValue&&)` | `false` when the key already existed — `HashMap::Insert`. |
 | `template bool Emplace(const TKey&, Args&&...)` | Constructs the value in place; does nothing when the key exists — `HashMap::Emplace`. |
 | `bool InsertOrAssign(const TKey&, const TValue&)` / `(TValue&&)` | `true` = a new entry was created, `false` = an existing one was overwritten. |
@@ -910,7 +912,7 @@ elements on growth, which fights striping). Shares `Detail::StripedHashTable` wi
 
 | Function | Description |
 |---|---|
-| `ConcurrentHashSet(std::initializer_list<T>)` | As on `HashSet`, including the `{n}` vs `(n)` caveat. |
+| `ConcurrentHashSet(std::initializer_list<T>)` | As on `HashSet`, including the `{n}` vs `(n)` caveat. No list `operator=`, same reason as the map. |
 | `bool Insert(const T&)` / `(T&&)` | `false` when the element was already there — **this is the dedupe primitive**, no scan under a lock. |
 | `template bool Emplace(Args&&...)` | Same contract, constructing in place. |
 | `bool Contains(const T&) const` / `bool Remove(const T&)` | — |
@@ -927,7 +929,7 @@ iterators, which rule 1 forbids — plus `Drain`.
 
 | Function | Description |
 |---|---|
-| `ConcurrentQueue(std::initializer_list<T>)` | Pending batch in list order. |
+| `ConcurrentQueue(std::initializer_list<T>)` / `operator=(std::initializer_list<T>)` | Pending batch in list order. Assignment swaps the whole batch under the lock, so no thread sees it half-written. |
 | `void PushBack(const T&)` / `(T&&)` / `template EmplaceBack(Args&&...)` | — |
 | `bool TryPopFront(T& out)` | `Queue::TryPopFront` minus the reference: `false` when empty. Takes the lock per element, so prefer `Drain` for a whole batch. |
 | `bool PushBackUnique(const T&)` | Pushes only when an equal value is not already in the **pending batch**; `true` = added. |
@@ -958,7 +960,7 @@ Capacity is bounded at `MaxCapacity() == ChunkSize * MaxChunks`.
 
 | Function | Description |
 |---|---|
-| `ConcurrentArray(std::initializer_list<T>)` | Indices `0..n-1` in list order; the chunks are reserved first. Elements past `MaxCapacity()` are dropped, as `PushBack` drops them. |
+| `ConcurrentArray(std::initializer_list<T>)` / `operator=(std::initializer_list<T>)` | Indices `0..n-1` in list order; the chunks are reserved first. Elements past `MaxCapacity()` are dropped, as `PushBack` drops them. Assignment is `Clear()` + pushes, so it has `Clear`'s contract: **exclusive**, no other operation in flight. |
 | `SizeType PushBack(const T&)` / `(T&&)` / `template EmplaceBack(Args&&...)` | Returns the **index** (not a `T&` — rule 1) = the element's permanent address. Lock-free except when a new chunk is allocated. `InvalidIndex` when the chunk table is exhausted. |
 | `void Reserve(SizeType)` | Allocates the chunks up front, so pushes under contention do not pay for the allocation. Never shrinks, capped at `MaxCapacity()`. |
 | `bool Get(SizeType, T& out) const` | Copy-out read (`operator[]`/`At` cannot exist); `false` when the index is not published. |
