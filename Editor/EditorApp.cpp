@@ -33,6 +33,7 @@
 #include "EditorViewports/IEditorPanel.h"
 #include "Managers/Assets/EditorAssetManager.h"
 #include "Managers/Python/EditorPythonManager.h"
+#include "DefinedViewports/Scene/SceneViewport.h"
 #include "Managers/Scene/EditorCamera.h"
 #include "PluEngine/Engine.h"
 #include "PluEngine/PluPaths.h"
@@ -116,11 +117,13 @@ void Plu::PluEditor::OnPostInit()
 
     mApplicationInfo.AppScenesManager->GetObjectEventDispatcher()->Subscribe("EditorCameraLocationToSave", [this](void* data) {
         Vec3* location = static_cast<Vec3*>(data);
-        *location = mEditorAppContext->EditorSceneCamera->GetCameraLocation();
+        const TUsePointer<IEditorViewport> sceneViewport = mEditorAppContext->EditorViewportManager->GetViewport(SceneViewport::GetStaticClass());
+        *location = sceneViewport ? sceneViewport->GetCameraState().Location : mEditorAppContext->EditorSceneCamera->GetCameraLocation();
     });
     mApplicationInfo.AppScenesManager->GetObjectEventDispatcher()->Subscribe("EditorCameraRotationToSave", [this](void* data) {
         Vec3* rotation = static_cast<Vec3*>(data);
-        *rotation = mEditorAppContext->EditorSceneCamera->GetHumanReadableRotation();
+        const TUsePointer<IEditorViewport> sceneViewport = mEditorAppContext->EditorViewportManager->GetViewport(SceneViewport::GetStaticClass());
+        *rotation = sceneViewport ? sceneViewport->GetCameraState().Rotation : mEditorAppContext->EditorSceneCamera->GetHumanReadableRotation();
     });
 
     mApplicationInfo.AppScenesManager->GetObjectEventDispatcher()->Subscribe("EditorCameraLocationLoaded", [this](void* data) {

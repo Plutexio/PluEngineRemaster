@@ -52,7 +52,6 @@ void Plu::SceneViewportPanel::OnUpdate(float deltaTime)
 		if (scene)
 		{
 			if (!gApplicationInfo->AppScenesManager->IsInPIE()) JoltPhysics::GetPhysicsWorldBySceneHandle(gApplicationInfo->AppScenesManager->GetBaseSceneWorld()->GetObjectHandle())->OnUpdate(deltaTime, false);
-			gApplicationInfo->AppScenesManager->RequestCameraRender(gEditorAppContext->EditorSceneCamera.Get(), mRenderTargetID);
 
 			ImVec2 viewportPos  = ImGui::GetCursorScreenPos();
 			ImVec2 viewportSize = ImGui::GetContentRegionAvail();
@@ -73,6 +72,8 @@ void Plu::SceneViewportPanel::OnUpdate(float deltaTime)
 				gApplicationInfo->AppGraphicsApiController->ResizeRenderTarget(mRenderTargetID, targetSize.x, targetSize.y);
 				mRenderTargetSize = targetSize;
 			}
+			gApplicationInfo->AppScenesManager->RequestCameraRender(
+				gApplicationInfo->AppScenesManager->GetPlayedOrEditedWorld(), GetParentViewport()->GetCameraState().View, mRenderTargetID);
 
 			ImGui::PushStyleVar(ImGuiStyleVar_FramePadding, ImVec2(0.0f, 0.0f));
 			ImGui::PushStyleVar(ImGuiStyleVar_ChildRounding, 0.0f);
@@ -118,7 +119,7 @@ void Plu::SceneViewportPanel::OnUpdate(float deltaTime)
 			ImGui::Image(id ,imageSize);
 
 			// Sterowanie kamerą tylko gdy kursor jest nad obrazem.
-			if (ImGui::IsMouseHoveringRect(pos, ImVec2(pos.x + imageSize.x, pos.y + imageSize.y))) {
+			if (GetParentViewport()->OwnsEditorCamera() && ImGui::IsMouseHoveringRect(pos, ImVec2(pos.x + imageSize.x, pos.y + imageSize.y))) {
 				if (gEditorAppContext->EditorScenesManager->GetEditorRenderCamera()) {
 					gEditorAppContext->EditorSceneCamera->OnUpdate(deltaTime);
 				}
@@ -130,9 +131,9 @@ void Plu::SceneViewportPanel::OnUpdate(float deltaTime)
 				TUsePointer<GameObject> selected = gApplicationInfo->AppObjectManager->GetObjectAsUser<GameObject>(gEditorAppContext->EditorState.SelectedGameObject);
 
 				// Matrices in locals — ImGuizmo writes through the pointers, the getters return by value.
-				ICamera* camera = gEditorAppContext->EditorScenesManager->GetEditorRenderCamera();
-				Matrix4 view  = GetEditorCameraViewMatrix(camera);
-				Matrix4 proj  = GetEditorCameraProjectionMatrix(camera, imageSize.x / imageSize.y);
+				const EditorViewportCameraState cameraState = GetParentViewport()->GetCameraState();
+				Matrix4 view  = cameraState.View.View;
+				Matrix4 proj  = GetEditorCameraProjectionMatrix(cameraState.Options, imageSize.x / imageSize.y);
 				Matrix4 model = selected->GetObjectWorldMatrix();
 
 				ImGuizmo::SetOrthographic(false);

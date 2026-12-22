@@ -119,14 +119,33 @@ void Plu::IEditorViewport::ClaimEditorCamera()
         gEngineObjectManager->GetObjectAsUser<IEditorViewport>(*GetEngineObjectHandle()));
 }
 
-void Plu::IEditorViewport::SaveCameraState()
+bool Plu::IEditorViewport::OwnsEditorCamera() const
+{
+    const TUsePointer<IEditorViewport> owner = gEditorAppContext->EditorViewportManager->GetCameraOwner();
+    return owner.IsValid() && owner.GetRaw() == this;
+}
+
+Plu::EditorViewportCameraState Plu::IEditorViewport::GetCameraState() const
+{
+    return OwnsEditorCamera() || !mCameraState.Captured ? ReadEditorCamera() : mCameraState;
+}
+
+Plu::EditorViewportCameraState Plu::IEditorViewport::ReadEditorCamera() const
 {
     EditorSceneCamera* camera = GetEditorCamera();
-    if (!camera) return;
-    mCameraState.Location = camera->GetCameraLocation();
-    mCameraState.Rotation = camera->GetHumanReadableRotation();
-    mCameraState.Options = *camera->GetCameraOptions();
-    mCameraState.Captured = true;
+    if (!camera) return mCameraState;
+    EditorViewportCameraState state;
+    state.Location = camera->GetCameraLocation();
+    state.Rotation = camera->GetHumanReadableRotation();
+    state.Options = *camera->GetCameraOptions();
+    state.View = camera->GetCameraView();
+    state.Captured = true;
+    return state;
+}
+
+void Plu::IEditorViewport::SaveCameraState()
+{
+    mCameraState = ReadEditorCamera();
 }
 
 void Plu::IEditorViewport::ApplyCameraState()

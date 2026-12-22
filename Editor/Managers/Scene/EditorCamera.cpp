@@ -23,7 +23,8 @@ Plu::EditorSceneCamera::EditorSceneCamera()
 	mCameraOptions.CameraPerspective = PerspectiveType::Perspective;
 	mCameraOptions.FieldOfView = 50;
 
-	mLocation = mNiceRotation = mRotation = Vec3(0);
+	mLocation = Vec3(0);
+	SetCameraRotation(Vec3(0));
 }
 
 void Plu::EditorSceneCamera::OnUpdate(float deltaTime)
@@ -52,8 +53,7 @@ void Plu::EditorSceneCamera::OnUpdate(float deltaTime)
 		mLocation = Vec3(0);
 	}
 	if (InputBackend->GetKeyboard().IsDown(Key::R) && InputBackend->GetKeyboard().IsDown(Key::LeftCtrl)) {
-		mRotation = Vec3(0);
-		mNiceRotation = Vec3(0);
+		SetCameraRotation(Vec3(0));
 	}
 }
 

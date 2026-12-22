@@ -45,8 +45,7 @@ void Plu::StaticMeshDetailsPanel::OnUpdate(float deltaTime)
 		TUsePointer<MaterialInfo> before = parentMeshViewport->Material;
 		TypeSerializer<TUsePointer<MaterialInfo>>::EditorControl(&parentMeshViewport->Material, "Material");
 		if (before != parentMeshViewport->Material) {
-			TUsePointer<EditorMeshObject> meshObject = gApplicationInfo->AppScenesManager->GetCurrentWorld()->GetGameObjectOfClass(EditorMeshObject::GetStaticClass());
-			meshObject->MeshComponent->SetMaterial(parentMeshViewport->Material);
+			parentMeshViewport->PreviewMesh->MeshComponent->SetMaterial(parentMeshViewport->Material);
 		}
 
 		TUsePointer<StaticMesh> staticMesh = gApplicationInfo->AppAssetManager->GetAssetData(GetParentViewport()->GetAssetDescriptor());
@@ -79,14 +78,16 @@ void Plu::StaticMeshDetailsPanel::OnUpdate(float deltaTime)
 						[](TypeInfo* type) { return type->TypeName.CStr(); }, nullptr, 0, "No collision"))
 				{
 					staticMesh->CollisionName = collisionType->TypeName.CStr();
-					PluUUID uuid = gApplicationInfo->AppScenesManager->GetCurrentWorld()->GetGameObjectOfClass(EditorMeshObject::GetStaticClass())->GetObjectUUID();
-					JoltPhysics::GetPhysicsWorldBySceneHandle(gApplicationInfo->AppScenesManager->GetCurrentWorld()->GetObjectHandle())->RebuildObjectCollision(uuid);
-					JoltPhysics::GetPhysicsWorldBySceneHandle(gApplicationInfo->AppScenesManager->GetBaseSceneWorld()->GetObjectHandle())->RebuildObjectsThatUseMesh(staticMesh.GetRaw());
+					PluUUID uuid = parentMeshViewport->PreviewMesh->GetObjectUUID();
+					JoltPhysics::GetPhysicsWorldBySceneHandle(parentMeshViewport->PreviewWorld->GetObjectHandle())->RebuildObjectCollision(uuid);
+					if (TUsePointer<SceneWorld> editedWorld = gApplicationInfo->AppScenesManager->GetBaseSceneWorld()) {
+						JoltPhysics::GetPhysicsWorldBySceneHandle(editedWorld->GetObjectHandle())->RebuildObjectsThatUseMesh(staticMesh.GetRaw());
+					}
 					changed = true;
 					PanelChangedAsset();
 				}
 
-				PhysicsWorld* physicsWorld = JoltPhysics::GetPhysicsWorldBySceneHandle(gApplicationInfo->AppScenesManager->GetCurrentWorld()->GetObjectHandle()).GetRaw();
+				PhysicsWorld* physicsWorld = JoltPhysics::GetPhysicsWorldBySceneHandle(parentMeshViewport->PreviewWorld->GetObjectHandle()).GetRaw();
 				if (physicsWorld) {
 					if (TypeSerializer<PhysicsDebugRenderMode>::EditorControl(
 						&physicsWorld->DebugRenderMode,

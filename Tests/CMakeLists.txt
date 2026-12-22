@@ -36,6 +36,7 @@ if(TARGET PluCore)
             ${CMAKE_SOURCE_DIR}/PluSTL/tests/Main.cpp
             PluCoreTests/Test_CreateObjectForThread.cpp
             PluCoreTests/Test_PluUUID.cpp
+            PluCoreTests/Test_BoundingBoxFitCamera.cpp
     )
 
     target_include_directories(PluCoreTests PRIVATE ${CMAKE_SOURCE_DIR}/PluSTL/tests)

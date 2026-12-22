@@ -31,6 +31,7 @@ namespace Plu
         // in, not the derived look-at rotation.
         Vec3 Rotation = Vec3(0.0f);
         CameraOptions Options{};
+        CameraView View{};
         // Until this viewport has held the camera once there is nothing to restore, and the fields
         // above are meaningless defaults.
         bool Captured = false;
@@ -62,6 +63,7 @@ namespace Plu
         bool mBringToFront = false;
 
         // Only EditorViewportManager hands the camera over — it is what knows who holds it.
+        [[nodiscard]] EditorViewportCameraState ReadEditorCamera() const;
         void SaveCameraState();
         void ApplyCameraState();
     protected:
@@ -97,6 +99,8 @@ namespace Plu
         // Makes this viewport the camera's owner: the previous owner's view is stashed and this
         // viewport's is restored. No-op if it already owns it or doesn't use the camera at all.
         void ClaimEditorCamera();
+        [[nodiscard]] bool OwnsEditorCamera() const;
+        [[nodiscard]] EditorViewportCameraState GetCameraState() const;
 
         template<class T>
         T* GetPanelSlow(); //Get panel by type. SLOW!!!! Only use once when setting up docking

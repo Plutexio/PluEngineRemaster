@@ -3,8 +3,130 @@
         {
             "name": "Uuid",
             "value": 6781997650260156642
+        },
+        {
+            "name": "MaterialShader",
+            "value": 7772057089455612274
         }
     ],
     "typeName": "MaterialInfo",
-    "uuid": 6781997650260156642
+    "uuid": 6781997650260156642,
+    "parameters": [
+        {
+            "shaderParam": {
+                "fields": [
+                    {
+                        "name": "Name",
+                        "value": "Color"
+                    },
+                    {
+                        "name": "Type",
+                        "value": "Float32"
+                    },
+                    {
+                        "name": "NumElements",
+                        "value": 3
+                    },
+                    {
+                        "name": "Offset",
+                        "value": 0
+                    },
+                    {
+                        "name": "Uuid",
+                        "value": 8110650232735190522
+                    }
+                ],
+                "typeName": "ShaderParameter"
+            },
+            "values": [
+                0.6,
+                0.6,
+                0.6
+            ]
+        },
+        {
+            "shaderParam": {
+                "fields": [
+                    {
+                        "name": "Name",
+                        "value": "Intensity"
+                    },
+                    {
+                        "name": "Type",
+                        "value": "Float32"
+                    },
+                    {
+                        "name": "NumElements",
+                        "value": 1
+                    },
+                    {
+                        "name": "Offset",
+                        "value": 12
+                    },
+                    {
+                        "name": "Uuid",
+                        "value": 305222700703915281
+                    }
+                ],
+                "typeName": "ShaderParameter"
+            },
+            "value": 1.0
+        },
+        {
+            "shaderParam": {
+                "fields": [
+                    {
+                        "name": "Name",
+                        "value": "ShowColor"
+                    },
+                    {
+                        "name": "Type",
+                        "value": "Bool"
+                    },
+                    {
+                        "name": "NumElements",
+                        "value": 1
+                    },
+                    {
+                        "name": "Offset",
+                        "value": 16
+                    },
+                    {
+                        "name": "Uuid",
+                        "value": 1616959439958767270
+                    }
+                ],
+                "typeName": "ShaderParameter"
+            },
+            "value": true
+        },
+        {
+            "shaderParam": {
+                "fields": [
+                    {
+                        "name": "Name",
+                        "value": "TextureIdx"
+                    },
+                    {
+                        "name": "Type",
+                        "value": "UInt32"
+                    },
+                    {
+                        "name": "NumElements",
+                        "value": 1
+                    },
+                    {
+                        "name": "Offset",
+                        "value": 20
+                    },
+                    {
+                        "name": "Uuid",
+                        "value": 15366563725692383479
+                    }
+                ],
+                "typeName": "ShaderParameter"
+            },
+            "value": 0
+        }
+    ]
 }

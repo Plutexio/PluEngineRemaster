@@ -116,6 +116,31 @@ void Plu::SceneManager::UnloadOverlayScene()
 		DispatchEvent("UnloadWorld", &hdl);
 	}
 }
+
+Plu::TOwningPointer<Plu::SceneWorld> Plu::SceneManager::CreatePreviewWorld()
+{
+	EngineObjectHandle worldHandle = mObjectManager->CreateObject<SceneWorld>();
+	TOwningPointer<SceneWorld> world = mObjectManager->GetObjectAsOwner<SceneWorld>(worldHandle);
+	world->Init(mObjectManager, mClient);
+	world->Info = nullptr;
+	DispatchEvent("NewWorldBeforeLoad", &worldHandle);
+	world->LoadGameObjects();
+
+	TUsePointer<DirectionalLight> previewLight = world->SpawnGameObject(DirectionalLight::GetStaticClass());
+	previewLight->SetObjectRotation({250,40,0});
+	return world;
+}
+
+void Plu::SceneManager::DestroyPreviewWorld(TOwningPointer<SceneWorld>& world)
+{
+	if (!world) return;
+	EngineObjectHandle worldHandle = world->GetObjectHandle();
+	mViewsToRender.Remove(world);
+	world->UnloadGameObjects();
+	mObjectManager->DestroyObject(worldHandle);
+	world = nullptr;
+	DispatchEvent("UnloadWorld", &worldHandle);
+}
 #endif
 
 Plu::SceneManager::SceneManager()
@@ -190,8 +215,13 @@ Plu::HashMap<Plu::TUsePointer<Plu::SceneWorld>, DynamicArray<std::pair<UInt64, P
 
 void Plu::SceneManager::RequestCameraRender(ICamera *camera, PluUUIDType renderTargetUUID)
 {
-	CameraView view = camera->GetCameraView();
-	mViewsToRender[camera->GetCameraWorld()].PushBack({renderTargetUUID, view});
+	RequestCameraRender(camera->GetCameraWorld(), camera->GetCameraView(), renderTargetUUID);
+}
+
+void Plu::SceneManager::RequestCameraRender(const TUsePointer<SceneWorld>& world, const CameraView& view, PluUUIDType renderTargetUUID)
+{
+	if (!world) return;
+	mViewsToRender[world].PushBack({renderTargetUUID, view});
 }
 
 void Plu::SceneManager::OnViewsRendered()
@@ -318,6 +348,11 @@ bool Plu::SceneManager::IsInPIE() const
 Plu::TUsePointer<Plu::SceneWorld> Plu::SceneManager::GetBaseSceneWorld()
 {
 	return mActiveScene;
+}
+
+Plu::TUsePointer<Plu::SceneWorld> Plu::SceneManager::GetPlayedOrEditedWorld()
+{
+	return mActivePIEScene ? mActivePIEScene : mActiveScene;
 }
 
 void Plu::SceneManager::SetEditorRenderCamera(ICamera* camera)

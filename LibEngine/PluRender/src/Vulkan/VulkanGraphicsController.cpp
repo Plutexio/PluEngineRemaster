@@ -550,17 +550,13 @@ void Plu::VulkanGraphicsController::AllocateDescriptorSet()
     vkAllocateDescriptorSets(mPluVkContext.LogicalDevice, &descriptorSetAllocateInfo, &mDescriptorSet);
 }
 
-void Plu::VulkanGraphicsController::PrepareShaderData()
+Plu::TUsePointer<Plu::PushConstantsBuffer<Plu::ShaderFrameData>> Plu::VulkanGraphicsController::AcquireViewDataBuffer()
 {
-    ThreadObjectCreationContext context(GetMainThreadId());
-    ThreadCreationLock lock(context);
-    for (int i = 0; i < FramesInFlight; i++) {
-        mFrameData[i] = CreateOwningForThread<PushConstantsBuffer<ShaderFrameData>>(lock,
-            &mPluVkContext
-        );
-        ShaderFrameData data{};
-        mFrameData[i]->CopyToBuffer(&data);
+    DynamicArray<TOwningPointer<PushConstantsBuffer<ShaderFrameData>>>& buffers = mViewDataBuffers[mCurrentFrame];
+    if (mViewsRecordedThisFrame == buffers.Size()) {
+        buffers.PushBack(CreateOwning<PushConstantsBuffer<ShaderFrameData>>(&mPluVkContext));
     }
+    return buffers[mViewsRecordedThisFrame++];
 }
 
 void Plu::VulkanGraphicsController::CreateCommandPool()
@@ -741,6 +737,14 @@ void Plu::VulkanGraphicsController::ResizeRenderTarget(PluUUID renderTargetUUID,
     mTargetsToResize.PushBack({renderTargetUUID, {w,h}});
 }
 
+void Plu::VulkanGraphicsController::ReleaseRenderTarget(PluUUID renderTargetUUID)
+{
+    RenderTargetVkImpl target;
+    if (!mRenderTargets.Find(renderTargetUUID, target)) return;
+    mRenderTargets.Remove(renderTargetUUID);
+    mTargetsToDestroy.PushBack({0, target});
+}
+
 ImTextureID Plu::VulkanGraphicsController::GetImGuiTexture(PluUUIDType renderTarget)
 {
     if (!mRenderTargets.Contains(renderTarget)) {
@@ -839,7 +843,8 @@ void Plu::VulkanGraphicsController::RenderView(Plu::RenderView *renderView)
     frameData.ViewMatrix = renderView->View.View;
     frameData.Time = 0;
     frameData.TimeF = 0.0f;
-    mFrameData[mCurrentFrame]->CopyToBuffer(&frameData);
+    TUsePointer<PushConstantsBuffer<ShaderFrameData>> viewDataBuffer = AcquireViewDataBuffer();
+    viewDataBuffer->CopyToBuffer(&frameData);
     TUsePointer<GraphicsPipeline> lastPipeline;
     GraphicsPipelineState state{};
 
@@ -853,9 +858,10 @@ void Plu::VulkanGraphicsController::RenderView(Plu::RenderView *renderView)
             continue;
         }
         TUsePointer<MaterialInfo> material = mAppInfo->AppAssetManager->GetAssetData(opaqueItem->Material);
-        PluUUID shaderUuid = material->MaterialShader->Uuid;
+        const bool hasMaterialShader = material && material->MaterialShader;
+        const PluUUID shaderUuid = hasMaterialShader ? material->MaterialShader->Uuid : PluUUID(0);
         TUsePointer<GraphicsPipeline> pipelineToUse;
-        state.Shader = mShaders.FindOr(shaderUuid, nullptr);
+        state.Shader = hasMaterialShader ? mShaders.FindOr(shaderUuid, nullptr) : nullptr;
         if (state.Shader) {
             pipelineToUse = mGraphicsPipelines.FindOr(state, nullptr);
         }
@@ -876,8 +882,8 @@ void Plu::VulkanGraphicsController::RenderView(Plu::RenderView *renderView)
         });
 
         VkDeviceAddress paramBufferAddress = NULL;
-        UInt64 bufferSize = mAppInfo->AppShaderManager->GetBufferSizeForShader(shaderUuid);
-        if (!mMaterialsThatUpdated[shaderUuid].Contains(material->Uuid) && bufferSize > 0) {
+        UInt64 bufferSize = hasMaterialShader ? mAppInfo->AppShaderManager->GetBufferSizeForShader(shaderUuid) : 0;
+        if (bufferSize > 0 && !mMaterialsThatUpdated[shaderUuid].Contains(material->Uuid)) {
             mMaterialsThatUpdated[shaderUuid].Insert(material->Uuid);
             for (int frameForBuffer = 0; frameForBuffer < FramesInFlight; frameForBuffer++) {
                 TOwningPointer<Buffer<char>> buffer = CreateOwning<Buffer<char>>(
@@ -889,7 +895,7 @@ void Plu::VulkanGraphicsController::RenderView(Plu::RenderView *renderView)
                 mMaterialBuffers[frameForBuffer].Insert(material->Uuid, buffer);
             }
         }
-        if (mMaterialBuffers[mCurrentFrame].Contains(opaqueItem->Material)) {
+        if (hasMaterialShader && mMaterialBuffers[mCurrentFrame].Contains(opaqueItem->Material)) {
             TUsePointer<Buffer<char>> buffer = mMaterialBuffers[mCurrentFrame][opaqueItem->Material];
             if (buffer) {
                 void* bufferMem = buffer->GetMappedMemory();
@@ -908,7 +914,7 @@ void Plu::VulkanGraphicsController::RenderView(Plu::RenderView *renderView)
 
         PushConstants pc{};
         pc.ModelMatrix = renderView->Instances[opaqueItem->FirstInstance];
-        pc.FrameData = mFrameData[mCurrentFrame]->GetAddress();
+        pc.FrameData = viewDataBuffer->GetAddress();
         pc.ShaderParameters = paramBufferAddress;
 
         vkCmdPushConstants(mCommandBuffers[mCurrentFrame], mPluVkContext.PipelineLayout, VK_SHADER_STAGE_VERTEX_BIT | VK_SHADER_STAGE_FRAGMENT_BIT, 0, sizeof(pc), &pc);
@@ -999,7 +1005,6 @@ void Plu::VulkanGraphicsController::Init(TUsePointer<SceneRenderer> sceneRendere
         CreateDescriptorPool();
         CreateDescriptorSetLayout();
         AllocateDescriptorSet();
-        PrepareShaderData();
 
         CreatePipelineLayout();
 
@@ -1163,6 +1168,7 @@ void Plu::VulkanGraphicsController::OnUpdate(float deltaTime)
 
     if (mIsReadyToRender.load()) {
         mTargetsToResize.ForEach([this](UInt64 i, std::pair<PluUUIDType, IVec2>& target) {
+            if (!mRenderTargets.Contains(target.first)) return;
             ResizeRenderTargetImpl(target.first, target.second);
         });
         mTargetsToResize.Clear();
@@ -1220,6 +1226,7 @@ void Plu::VulkanGraphicsController::OnUpdate(float deltaTime)
         throw std::runtime_error("Begin Command Buffer!");
     }
     mCommandBuffersStarted.store(true, std::memory_order_relaxed);
+    mViewsRecordedThisFrame = 0;
 
     HashMap<TUsePointer<SceneWorld>, DynamicArray<std::pair<UInt64, CameraView>>>* viewsToRender = mAppInfo->AppScenesManager->GetViewsToRender();
     for (std::pair<const TUsePointer<SceneWorld>, DynamicArray<std::pair<UInt64, CameraView>>> scene: *viewsToRender) {
@@ -1300,6 +1307,11 @@ void Plu::VulkanGraphicsController::Shutdown()
         mAppInfo->AppObjectManager->DestroyObject(img.Image->GetObjectHandle());
     });
     mRenderTargets.Clear();
+    for (const std::pair<UInt8, RenderTargetVkImpl>& retiredTarget : mTargetsToDestroy) {
+        mAppInfo->AppObjectManager->DestroyObject(retiredTarget.second.View->GetObjectHandle());
+        mAppInfo->AppObjectManager->DestroyObject(retiredTarget.second.Image->GetObjectHandle());
+    }
+    mTargetsToDestroy.Clear();
 
     CleanupAfterWindow(mAppInfo->AppWindow);
     mShaders.ForEach([this](auto idx, const auto& shader) {

@@ -6,18 +6,20 @@
 #include "PluEngine/AssetCore/EngineAssetManager.h"
 #include "PluEngine/AssetTypes/MeshBounds.h"
 
+#include "../../../LibEngine/PluRender/include/PluEngine/Render/Components/StaticMeshComponent.h"
 #include "EditorAppContext.h"
-#include "StaticMeshViewport.h"
 #include "Managers/Scene/EditorCamera.h"
 #include "PluEngine/Application.h"
 #include "PluEngine/AssetTypes/StaticMesh/StaticMesh.h"
-#include "../../../LibEngine/PluRender/include/PluEngine/Render/Components/StaticMeshComponent.h"
+#include "PluEngine/Core/BoundingBox.h"
 #include "PluEngine/Gameplay/InputManager.h"
 #include "PluEngine/Gameplay/Scenes/SceneManager.h"
 #include "PluEngine/Gameplay/Scenes/SceneWorld.h"
-#include "PluEngine/Core/BoundingBox.h"
 #include "PluEngine/Physics/JoltIntializer.h"
 #include "PluEngine/Physics/PhysicsWorld.h"
+#include "PluEngine/Render/GraphicsAPIController.h"
+#include "PluEngine/Render/RenderTarget.h"
+#include "StaticMeshViewport.h"
 
 extern Plu::ApplicationInfo* gApplicationInfo;
 extern Plu::EditorAppContext* gEditorAppContext;
@@ -32,9 +34,10 @@ namespace
 	// Fits the shared editor camera to the mesh's bounds (same helper the scene's "Fit In View"
 	// and the skeletal mesh viewport use). Returns false while the mesh has no vertices yet, so
 	// the caller can keep the framing request pending across async loads.
-	bool FrameCameraToMesh(Plu::EditorMeshObject* meshObject, ImVec2 imageSize)
+	bool FrameCameraToMesh(Plu::StaticMeshViewport* viewport, ImVec2 imageSize)
 	{
 		using namespace Plu;
+		TUsePointer<EditorMeshObject> meshObject = viewport->PreviewMesh;
 		if (!meshObject || !meshObject->MeshComponent) return false;
 		StaticMeshComponent* component = meshObject->MeshComponent.GetRaw();
 		TUsePointer<StaticMesh> staticMesh = component->GetStaticMesh();
@@ -42,6 +45,7 @@ namespace
 
 		EditorSceneCamera* camera = gEditorAppContext->EditorSceneCamera.GetRaw();
 		if (!camera) return false;
+		viewport->ClaimEditorCamera();
 
 		BoundingBox box = CreateBoundingBoxForStaticMesh(staticMesh.GetRaw());
 		const Vec3 newLoc = box.FitCamera(meshObject->GetObjectLocation(), camera->GetCameraRotation(),
@@ -51,20 +55,38 @@ namespace
 	}
 }
 
+void Plu::StaticMeshViewportPanel::EnsureRenderTargetFits(ImVec2 imageSize)
+{
+	const ImVec2 framebufferScale = ImGui::GetIO().DisplayFramebufferScale;
+	const IVec2 targetSize(
+		std::max(1, static_cast<int>(std::lround(imageSize.x * framebufferScale.x))),
+		std::max(1, static_cast<int>(std::lround(imageSize.y * framebufferScale.y))));
+	if (mRenderTargetID == 0) {
+		RenderTargetInfo targetInfo{};
+		targetInfo.Type = RenderTargetType::COLOR3;
+		targetInfo.Width = targetSize.x;
+		targetInfo.Height = targetSize.y;
+		mRenderTargetID = gApplicationInfo->AppGraphicsApiController->CreateRenderTarget(&targetInfo);
+	} else if (targetSize != mRenderTargetSize) {
+		gApplicationInfo->AppGraphicsApiController->ResizeRenderTarget(mRenderTargetID, targetSize.x, targetSize.y);
+	}
+	mRenderTargetSize = targetSize;
+}
+
 void Plu::StaticMeshViewportPanel::OnClosed()
 {
+	if (mRenderTargetID == 0) return;
+	gApplicationInfo->AppGraphicsApiController->ReleaseRenderTarget(mRenderTargetID);
+	mRenderTargetID = 0;
 }
 
 void Plu::StaticMeshViewportPanel::OnOpened()
 {
 	PLU_INFO("Mesh Viewport Opened!");
-	gEditorAppContext->EditorScenesManager->CreateOverlayScene();
-	TUsePointer<SceneWorld> overlay = gEditorAppContext->EditorScenesManager->GetCurrentWorld();
-	TUsePointer<EditorMeshObject> meshObject = overlay->SpawnGameObject(EditorMeshObject::GetStaticClass());
-	TUsePointer<StaticMesh> staticMesh = gApplicationInfo->AppAssetManager->GetAssetData(GetParentViewport()->GetAssetDescriptor());
-	meshObject->MeshComponent->SetStaticMesh(staticMesh);
 	TUsePointer<StaticMeshViewport> parentMeshViewport = DynamicCast<StaticMeshViewport>(GetParentViewport());
-	meshObject->MeshComponent->SetMaterial(parentMeshViewport->Material);
+	TUsePointer<StaticMeshComponent> meshComponent = parentMeshViewport->PreviewMesh->MeshComponent;
+	meshComponent->SetStaticMesh(gApplicationInfo->AppAssetManager->GetAssetData(GetParentViewport()->GetAssetDescriptor()));
+	meshComponent->SetMaterial(parentMeshViewport->Material);
 }
 
 void Plu::StaticMeshViewportPanel::OnUpdate(float deltaTime)
@@ -73,18 +95,7 @@ void Plu::StaticMeshViewportPanel::OnUpdate(float deltaTime)
 	{
 		TUsePointer<StaticMeshViewport> parentMeshViewport = DynamicCast<StaticMeshViewport>(GetParentViewport());
 
-		// Wizualizacja kolizji jedzie centralną ścieżką debug-geometrii: RenderSnapshotBuilder
-		// na MAIN woła DrawEditModeShapes() na PhysicsWorld bieżącego świata (= overlay tego
-		// viewportu, bo GetCurrentWorld() zwraca overlay), pakuje linie do snapshotu, a wątek
-		// renderu je rysuje. Tu tylko sterujemy trybem z checkboxa i invalidujemy cache kształtów.
-		TUsePointer<SceneWorld> overlay = gEditorAppContext->EditorScenesManager->GetCurrentWorld();
-		// PhysicsWorld* overlayPhysics = overlay ? overlay->GetPhysicsWorld() : nullptr;
-		// if (overlayPhysics)
-		// {
-		// 	// overlayPhysics->PhysicsDebugRenderMode =
-		// 	// 	parentMeshViewport->ShowCollision ? PhysicsDebugRender::WIREFRAME : PhysicsDebugRender::NONE; TODO
-		// }
-		JoltPhysics::GetPhysicsWorldBySceneHandle(gApplicationInfo->AppScenesManager->GetCurrentWorld()->GetObjectHandle())->OnUpdate(deltaTime, false);
+		JoltPhysics::GetPhysicsWorldBySceneHandle(parentMeshViewport->PreviewWorld->GetObjectHandle())->OnUpdate(deltaTime, false);
 
 		if (parentMeshViewport->CollisionDirty)
 		{
@@ -94,32 +105,25 @@ void Plu::StaticMeshViewportPanel::OnUpdate(float deltaTime)
 			parentMeshViewport->CollisionDirty = false;
 		}
 
-		// No renderer yet: the preview is an empty area of the available size.
-		ImVec2 imageSize = ImGui::GetContentRegionAvail();
+		const ImVec2 availableSize = ImGui::GetContentRegionAvail();
+		const ImVec2 imageSize(std::max(1.0f, availableSize.x), std::max(1.0f, availableSize.y));
+		EnsureRenderTargetFits(imageSize);
 
-		ImVec2 pos = ImGui::GetCursorScreenPos();
-		ImGui::Dummy(imageSize);
+		const ImVec2 pos = ImGui::GetCursorScreenPos();
+		ImGui::Image(gApplicationInfo->AppGraphicsApiController->GetImGuiTexture(mRenderTargetID), imageSize);
 
 		bool hovered = ImGui::IsMouseHoveringRect(pos, ImVec2(pos.x + imageSize.x, pos.y + imageSize.y));
 
 		// Fit the camera to the mesh on request; keep it pending until the mesh has vertices.
-		if (parentMeshViewport && parentMeshViewport->NeedsFraming)
-		{
-			TUsePointer<EditorMeshObject> meshObject = overlay
-				? DynamicCast<EditorMeshObject>(overlay->GetGameObjectOfClass(EditorMeshObject::GetStaticClass()))
-				: nullptr;
-			if (FrameCameraToMesh(meshObject.GetRaw(), imageSize))
-				parentMeshViewport->NeedsFraming = false;
+		if (parentMeshViewport->NeedsFraming && FrameCameraToMesh(parentMeshViewport.GetRaw(), imageSize)) {
+			parentMeshViewport->NeedsFraming = false;
 		}
-		// Kamera stoi w PIE: PIE kasuje overlay tego viewportu i renderuje grę do tego samego FBO,
-		// więc nie ma tu czego oglądać ani czym ruszać. Patrz notatka o PIE w Editor/CLAUDE.md.
-		if (hovered) {
-			if (!gEditorAppContext->EditorScenesManager->IsInPIE()) {
-				if (gEditorAppContext->EditorSceneCamera) {
-					DynamicCast<EditorSceneCamera>(gEditorAppContext->EditorSceneCamera)->OnUpdate(deltaTime);
-				}
-			}
+		if (hovered && parentMeshViewport->OwnsEditorCamera()) {
+			gEditorAppContext->EditorSceneCamera->OnUpdate(deltaTime);
 		}
+
+		gApplicationInfo->AppScenesManager->RequestCameraRender(
+			parentMeshViewport->PreviewWorld, parentMeshViewport->GetCameraState().View, mRenderTargetID);
 	}
 	EndPanel();
 }

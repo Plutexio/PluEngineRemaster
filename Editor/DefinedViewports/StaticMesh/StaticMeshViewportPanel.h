@@ -15,6 +15,11 @@ namespace Plu
 	class StaticMeshViewportPanel : public IEditorPanel
 	{
 		REFLECTION_BODY_STATICMESHVIEWPORTPANEL()
+	private:
+		PluUUIDType mRenderTargetID = 0;
+		IVec2 mRenderTargetSize = IVec2(0);
+
+		void EnsureRenderTargetFits(ImVec2 imageSize);
 	public:
 		StaticMeshViewportPanel() = default;
 		~StaticMeshViewportPanel() override = default;

@@ -33,13 +33,13 @@ Vec3 Plu::BoundingBox::FitCamera(Vec3 origin, Vec3 rot, Vec2 aspect, float FOV) 
     Vec3 center   = this->GetCenter();
     Vec3 extent   = this->GetExtent();
 
-    float radius   = glm::max(extent.x, glm::max(extent.y, extent.z));
-    float fovX     = 2.0f * glm::atan(glm::tan(FOV * 0.5f) * aspect.x / aspect.y);
-    float minFov   = glm::min(fovX, FOV);
+    float radius   = glm::length(extent);
+    float fovY     = glm::radians(FOV);
+    float fovX     = 2.0f * glm::atan(glm::tan(fovY * 0.5f) * aspect.x / aspect.y);
+    float minFov   = glm::min(fovX, fovY);
     float distance = radius / glm::sin(minFov * 0.5f);
 
-    // Kamera patrzy od przodu wzdłuż -Z
-    Vec3 cameraPos = center + (GetForwardVector(rot) * distance);
+    Vec3 cameraPos = center - GetForwardVector(rot) * distance;
     return cameraPos + origin;
 }
 

@@ -76,14 +76,19 @@ namespace Plu
     // Projection matrix of a viewport camera for a viewport with the given aspect ratio (width /
     // height). Perspective or orthographic per CameraOptions, clip planes kCameraNearClip/FarClip.
     // GL clip-space convention (y up, depth -1..1), which is what ImGuizmo expects.
-    inline Matrix4 GetEditorCameraProjectionMatrix(ICamera* camera, float aspect)
+    inline Matrix4 GetEditorCameraProjectionMatrix(const CameraOptions& options, float aspect)
     {
-        if (camera && camera->GetCameraOptions()->CameraPerspective == PerspectiveType::Orthographic) {
-            const float halfWidth = camera->GetCameraOptions()->OrthoWidth / 2.0f;
+        if (options.CameraPerspective == PerspectiveType::Orthographic) {
+            const float halfWidth = options.OrthoWidth / 2.0f;
             return glm::ortho(-halfWidth, halfWidth, -halfWidth, halfWidth, kCameraNearClip, kCameraFarClip);
         }
-        const float fov = camera ? camera->GetCameraOptions()->FieldOfView : 45.0f;
-        return glm::perspective(glm::radians(fov), aspect, kCameraNearClip, kCameraFarClip);
+        return glm::perspective(glm::radians(options.FieldOfView), aspect, kCameraNearClip, kCameraFarClip);
+    }
+
+    inline Matrix4 GetEditorCameraProjectionMatrix(ICamera* camera, float aspect)
+    {
+        if (!camera) return glm::perspective(glm::radians(45.0f), aspect, kCameraNearClip, kCameraFarClip);
+        return GetEditorCameraProjectionMatrix(*camera->GetCameraOptions(), aspect);
     }
 }
 

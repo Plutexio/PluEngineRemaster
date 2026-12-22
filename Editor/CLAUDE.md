@@ -137,9 +137,21 @@ Zakres jest celowo minimalny: **sam widok, nic o tym co się renderuje**. Viewpo
 - Pierwsze przejęcie **adoptuje** aktualny stan kamery zamiast go nadpisywać — dzięki temu pozycja wczytana ze sceny (`EditorCameraLocationLoaded`) czy startowy framing panelu stają się widokiem startowym viewportu.
 - Dlatego framing (`NeedsFraming`) ustawiaj tylko raz (wartość początkowa pola) albo z przycisku „Frame" — **nie** w `OnOpened` panelu, bo skasowałby zapamiętany widok przy każdym powrocie do zakładki.
 
+### Independent views (Vulkan)
+
+`SceneViewport` and `StaticMeshViewport` render at the same time. Each requests its own world and view every frame:
+`RequestCameraRender(world, GetCameraState().View, target)`. `GetCameraState()` is the live camera for the owner and the
+stored view for everyone else, so there is still one `EditorSceneCamera`. Rules:
+
+- `StaticMeshViewport` owns its world (`PreviewWorld`, `SceneManager::CreatePreviewWorld`) for as long as it is open. It
+  never becomes `GetCurrentWorld()`, so it works next to a scene, next to other meshes and in PIE.
+- Drive the camera only when `OwnsEditorCamera()`; a mouse-in-rect test alone is also true under an overlapping window.
+- Code that moves the camera on its own (framing, scene load) calls `ClaimEditorCamera()` first.
+- `SkeletalMeshViewport` and `BlendSpace` still use the overlay singleton; the section below applies to them.
+
 ### Znany problem: PIE (nierozwiązany)
 
-**W PIE viewporty meshy stoją** — `StaticMeshViewportPanel`/`SkeletalMeshViewportPanel` mają bramkę `if (!IsInPIE())` na sterowaniu kamerą, a „Frame" nie ma czego objąć. Nie jest to do naprawienia z poziomu viewportu i **nie próbuj tego łatać lokalnie** (było, wróciło regresjami). Przyczyny są architektoniczne:
+**W PIE viewport skeletal mesha stoi** — `SkeletalMeshViewportPanel` ma bramkę `if (!IsInPIE())` na sterowaniu kamerą, a „Frame" nie ma czego objąć. Nie jest to do naprawienia z poziomu viewportu i **nie próbuj tego łatać lokalnie** (było, wróciło regresjami). Przyczyny są architektoniczne:
 
 - `SceneManager::EnterPIE()` woła `UnloadOverlayScene()`, a panel meshu odtwarza overlay tylko w `OnOpened`, czyli przy zmianie widoczności. Viewport widoczny w momencie Play zostaje bez swojego meshu do końca sesji PIE.
 - Overlay to **singleton** (`mOverlayScene`), a `GetCurrentWorld()` = `overlay ?: PIE ?: active` — z czego korzysta **i tick** (`SceneManager::OnUpdate`) **i renderer** (`RenderSnapshotBuilder`). Odtworzenie overlaya w PIE zatrzymuje więc grę: nie tickuje i nie renderuje.

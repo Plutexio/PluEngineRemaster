@@ -8,6 +8,7 @@
 #include "StaticMeshViewport.generated.h"
 #include "../../../LibEngine/PluRender/include/PluEngine/Render/Components/StaticMeshComponent.h"
 #include "PluEngine/Gameplay/GameObject.h"
+#include "PluEngine/Gameplay/Scenes/SceneWorld.h"
 
 namespace Plu
 {
@@ -36,6 +37,8 @@ namespace Plu
 		StaticMeshViewport() = default;
 		virtual ~StaticMeshViewport() override = default;
 
+		TOwningPointer<SceneWorld> PreviewWorld;
+		TUsePointer<EditorMeshObject> PreviewMesh;
 		TUsePointer<MaterialInfo> Material;
 		bool ShowCollision = false;
 		bool CollisionDirty = false;

@@ -102,6 +102,7 @@ namespace Plu
         //Rendering
         HashMap<TUsePointer<SceneWorld>, DynamicArray<std::pair<UInt64,CameraView>>>* GetViewsToRender();
         void RequestCameraRender(ICamera* camera, PluUUIDType renderTargetUUID);
+        void RequestCameraRender(const TUsePointer<SceneWorld>& world, const CameraView& view, PluUUIDType renderTargetUUID);
 
         //Utils
         void DisconnectFromWorld();
@@ -119,11 +120,15 @@ namespace Plu
         void CreateOverlayScene();
         void UnloadOverlayScene();
 
+        TOwningPointer<SceneWorld> CreatePreviewWorld();
+        void DestroyPreviewWorld(TOwningPointer<SceneWorld>& world);
+
         bool EnterPIE();
         void ExitPIE();
 
         [[nodiscard]] bool IsInPIE() const;
         TUsePointer<SceneWorld> GetBaseSceneWorld();
+        TUsePointer<SceneWorld> GetPlayedOrEditedWorld();
 
         void ReloadPythonInstances(const DynamicArray<String>& typeNames);
 

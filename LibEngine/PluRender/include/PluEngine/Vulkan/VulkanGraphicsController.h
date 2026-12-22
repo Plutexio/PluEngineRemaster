@@ -57,7 +57,8 @@ namespace Plu
 
         StaticArray<VkCommandBuffer, FramesInFlight> mCommandBuffers = {};
         StaticArray<VkFence, FramesInFlight> mInFlightFences = {};
-        StaticArray<TOwningPointer<PushConstantsBuffer<ShaderFrameData>>, FramesInFlight> mFrameData = {};
+        StaticArray<DynamicArray<TOwningPointer<PushConstantsBuffer<ShaderFrameData>>>, FramesInFlight> mViewDataBuffers = {};
+        UInt64 mViewsRecordedThisFrame = 0;
 
         ConcurrentHashSet<UInt32> mHandledWindows;
 
@@ -109,7 +110,7 @@ namespace Plu
         void CreateDescriptorPool();
         void CreateDescriptorSetLayout();
         void AllocateDescriptorSet();
-        void PrepareShaderData();
+        TUsePointer<PushConstantsBuffer<ShaderFrameData>> AcquireViewDataBuffer();
 
         void CreateCommandPool();
         void AllocateCommandBuffers();
@@ -142,6 +143,7 @@ namespace Plu
 
         PluUUID CreateRenderTarget(RenderTargetInfo *renderTargetInfo) override;
         void ResizeRenderTarget(PluUUID renderTargetUUID, int w, int h) override;
+        void ReleaseRenderTarget(PluUUID renderTargetUUID) override;
         ImTextureID GetImGuiTexture(PluUUIDType renderTarget) override;
 
         bool IsMeshLoaded(TUsePointer<StaticMesh> staticMesh) override;

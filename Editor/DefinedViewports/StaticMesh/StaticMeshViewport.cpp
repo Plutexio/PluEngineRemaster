@@ -11,6 +11,7 @@
 #include "StaticMeshViewportPanel.h"
 #include "PluEngine/AssetTypes/Material/Material.h"
 #include "Managers/Assets/EditorAssetManager.h"
+#include "PluEngine/Gameplay/Scenes/SceneManager.h"
 #include "PluEngine/Physics/Components/PhysicsBodyComponent.h"
 
 void Plu::EditorMeshObject::OnSetupComponents()
@@ -29,10 +30,14 @@ void Plu::StaticMeshViewport::OnInit()
 
 void Plu::StaticMeshViewport::OnClosed()
 {
+	mEditorAppContext->EditorScenesManager->DestroyPreviewWorld(PreviewWorld);
 }
 
 void Plu::StaticMeshViewport::OnOpened()
 {
+	PreviewWorld = mEditorAppContext->EditorScenesManager->CreatePreviewWorld();
+	PreviewMesh = PreviewWorld->SpawnGameObject(EditorMeshObject::GetStaticClass());
+
 	AddPanel(StaticMeshDetailsPanel::GetStaticClass(), false);
 	AddPanel(StaticMeshViewportPanel::GetStaticClass(), false);
 

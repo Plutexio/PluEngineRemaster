@@ -54,6 +54,7 @@ void Plu::SceneViewport::OnInit()
 	// destroys all of its objects, which dispatches "GameObjectsChanged" — with the subscription
 	// still alive that marked the just-opened scene dirty before the user touched anything.
 	UnsubscribeFromWorld();
+	ClaimEditorCamera();
 	TUsePointer<SceneInfo> scene = gEditorAppContext->EditorAssetManager->GetAssetData(GetAssetDescriptor());
 	mEditorAppContext->EditorScenesManager->ConnectToWorld(scene->URL, false);
 	// After the load: the spawns that build the scene from JSON are not user edits either. This also

@@ -37,6 +37,7 @@ void Plu::SceneRenderer::SubscribeSceneEvents(TUsePointer<SceneWorld> world)
 void Plu::SceneRenderer::UnsubscribeSceneEvents(EngineObjectHandle worldHandle)
 {
     mSceneEvents.Remove(worldHandle);
+    mSceneRenderInfos.Remove(worldHandle);
 }
 
 void Plu::SceneRenderer::SceneWorldComponentDestroy(TUsePointer<SceneWorld> world,
