@@ -21,6 +21,13 @@ namespace Plu
         DynamicArray<float> PointVerts;
     };
 
+    PLU_ENUM(PyNamespace=Plu)
+    enum class VisualizeMode
+    {
+        NOTHING,
+        NORMALS
+    };
+
     PLU_STRUCT(PyExport)
     struct PLUGAMEPLAY_API DebugDrawAdapter
     {
@@ -84,6 +91,8 @@ namespace Plu
         // wireframe/point renderers). Same format and lifetime as everything drawn above.
         [[nodiscard]] DynamicArray<float>* GetFrameLineBuffer() const { return mLineVerts; }
         [[nodiscard]] DynamicArray<float>* GetFramePointBuffer() const { return mPointVerts; }
+
+        VisualizeMode Visualize = VisualizeMode::NOTHING;
 
     private:
         // Where a draw of the given duration goes: this frame's buffer, or a persistent batch.

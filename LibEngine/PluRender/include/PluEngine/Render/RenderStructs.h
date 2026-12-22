@@ -9,6 +9,7 @@
 #include "PluBase/Types.h"
 #include "PluEngine/Core.h"
 #include "PluEngine/Gameplay/Components/CameraComponent.h"
+#include "PluEngine/Gameplay/Debug/DebugDrawAdapter.h"
 #include "RenderStructs.generated.h"
 
 namespace Plu
@@ -34,6 +35,8 @@ namespace Plu
 
         PluUUIDType TargetID;
         CameraView View;
+
+        VisualizeMode Visualize;
 
         DynamicArray<Matrix4> Instances;
         DynamicArray<RenderItem> OpaqueItems;

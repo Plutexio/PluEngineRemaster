@@ -121,6 +121,7 @@ void Plu::SceneRenderer::Init(ApplicationInfo *appInfo)
 void Plu::SceneRenderer::RenderScene(TUsePointer<SceneWorld> world, DynamicArray<std::pair<UInt64, CameraView>>* views, float deltaTime)
 {
     RenderView* renderView = new RenderView();
+    renderView->Visualize = world->GetDebugDraw()->Visualize;
 
     SceneRenderInfo* renderInfo = &mSceneRenderInfos[world->GetObjectHandle()];
     for (std::pair<UInt64, HashSet<UInt64>>& material: renderInfo->mStaticMeshCompsPerMaterial) {

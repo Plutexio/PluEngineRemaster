@@ -30,6 +30,13 @@ namespace Plu
         float TimeF = 0.0f;
     };
 
+    enum class SpecialShader
+    {
+        NothingSpecial = 0,
+        Invalid,
+        Normal
+    };
+
     PLU_CLASS(Abstract)
     class PLURENDER_API GraphicsApiController : public EngineObject
     {
@@ -48,6 +55,7 @@ namespace Plu
         virtual String APIShaderLangName() = 0;
 
         virtual void NewShader(TUsePointer<Shader> shader, TUsePointer<ShaderInfo> shaderInfo) = 0;
+        virtual void LoadSpecialShader(TUsePointer<Shader> shader, TUsePointer<ShaderInfo> shaderInfo, SpecialShader type) = 0;
         virtual void LoadMesh(TUsePointer<StaticMesh> staticMesh) = 0;
         virtual void LoadMesh(TUsePointer<SkeletalMesh> skeletalMesh) = 0;
         virtual PluUUID CreateRenderTarget(RenderTargetInfo *renderTargetInfo) = 0;

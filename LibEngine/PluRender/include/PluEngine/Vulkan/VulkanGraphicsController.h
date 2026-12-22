@@ -75,6 +75,7 @@ namespace Plu
 
         TUsePointer<VulkanImGuiRendererBackend> mImGuiRendererBackend;
         TUsePointer<GraphicsPipeline> mPurplePipeline;
+        TUsePointer<GraphicsPipeline> mNormalDebugPipeline;
 
         ConcurrentHashMap<GraphicsPipelineState, TUsePointer<GraphicsPipeline>> mGraphicsPipelines;
 
@@ -138,6 +139,7 @@ namespace Plu
         String APIShaderLangName() override;
 
         void NewShader(TUsePointer<Shader> shader, TUsePointer<ShaderInfo> shaderInfo) override;
+        void LoadSpecialShader(TUsePointer<Shader> shader, TUsePointer<ShaderInfo> shaderInfo, SpecialShader type) override;
         void LoadMesh(TUsePointer<StaticMesh> staticMesh) override;
         void LoadMesh(TUsePointer<SkeletalMesh> skeletalMesh) override;
 

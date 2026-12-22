@@ -28,6 +28,9 @@ namespace Plu
         int Offset = 1;
 
         PLU_PROPERTY()
+        UInt64 Size = 1;
+
+        PLU_PROPERTY()
         PluUUID Uuid;
     };
 
@@ -37,6 +40,7 @@ namespace Plu
         REFLECTION_BODY_SHADERINFO()
 
         DynamicArray<ShaderParameter> Parameters;
+        UInt64 ParametersBufferSize = 0;
         bool ParametersLoaded = false;
 
         PLU_PROPERTY()

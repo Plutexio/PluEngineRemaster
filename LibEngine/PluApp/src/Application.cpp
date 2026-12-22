@@ -160,14 +160,27 @@ namespace Plu
         InitializeImGui();
         OnPostInit();
 
-        Path purpleShaderPath = GetEngineResourcesDir().ToString().ToNarrow();
-        purpleShaderPath /= "EngineAssets/Shaders/PurpleColor.slang";
-        Path purpleShaderAssetPath = purpleShaderPath.GetParentPath();
-        purpleShaderAssetPath /= String("PurpleColor") + PLU_ASSET_EXT;
-        mApplicationInfo.AppAssetManager->LoadAssetDescriptor(purpleShaderAssetPath);
-        mApplicationInfo.AppAssetManager->LoadAssetData(mApplicationInfo.AppAssetManager->GetAssetDescriptor(purpleShaderAssetPath));
-        TUsePointer<ShaderInfo> shaderInfo = mApplicationInfo.AppAssetManager->GetAssetData(purpleShaderAssetPath);
-        mApplicationInfo.AppShaderManager->LoadShader(shaderInfo);
+        Path shaderPath = GetEngineResourcesDir().ToString().ToNarrow();
+        {
+            Path purpleShaderPath = shaderPath;
+            purpleShaderPath /= "EngineAssets/Shaders/PurpleColor.slang";
+            Path purpleShaderAssetPath = purpleShaderPath.GetParentPath();
+            purpleShaderAssetPath /= String("PurpleColor") + PLU_ASSET_EXT;
+            mApplicationInfo.AppAssetManager->LoadAssetDescriptor(purpleShaderAssetPath);
+            mApplicationInfo.AppAssetManager->LoadAssetData(mApplicationInfo.AppAssetManager->GetAssetDescriptor(purpleShaderAssetPath));
+            TUsePointer<ShaderInfo> shaderInfo = mApplicationInfo.AppAssetManager->GetAssetData(purpleShaderAssetPath);
+            mApplicationInfo.AppShaderManager->LoadShader(shaderInfo, SpecialShader::Invalid);
+        }
+        {
+            Path normalDebugShaderPath = shaderPath;
+            normalDebugShaderPath /= "EngineAssets/Shaders/NormalDebug.slang";
+            Path normalDebugShaderAssetPath = normalDebugShaderPath.GetParentPath();
+            normalDebugShaderAssetPath /= String("NormalDebug") + PLU_ASSET_EXT;
+            mApplicationInfo.AppAssetManager->LoadAssetDescriptor(normalDebugShaderAssetPath);
+            mApplicationInfo.AppAssetManager->LoadAssetData(mApplicationInfo.AppAssetManager->GetAssetDescriptor(normalDebugShaderAssetPath));
+            TUsePointer<ShaderInfo> shaderInfo = mApplicationInfo.AppAssetManager->GetAssetData(normalDebugShaderAssetPath);
+            mApplicationInfo.AppShaderManager->LoadShader(shaderInfo, SpecialShader::Normal);
+        }
 
         PLU_CORE_TRACE("Engine Initialized Successfully!");
         PLU_TIMER_END("EngineInit");

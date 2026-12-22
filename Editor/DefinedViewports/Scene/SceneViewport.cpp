@@ -239,11 +239,7 @@ void Plu::SceneViewport::DrawSelectedParticleSpawnerGizmos()
 
 void Plu::SceneViewport::OnUpdate(float deltaTime)
 {
-	// Outside BeginWindow: the scripts are reloaded from a menu item, and the objects have to be
-	// recreated whether or not this window happens to be visible this frame.
 	FlushPendingPythonTypeReloads();
-	DrawSelectedSpotLightGizmo();
-	DrawSelectedParticleSpawnerGizmos();
 	if (BeginWindow()) {
 		if (ImGui::IsKeyPressed(ImGuiKey_Delete)) {
 			TUsePointer<SceneInfo> scene = gEditorAppContext->EditorAssetManager->GetAssetData(GetAssetDescriptor());

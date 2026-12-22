@@ -65,6 +65,7 @@ void Plu::SceneWorldSettings::OnUpdate(float deltaTime)
 		// Editor grid — view-only state (like the viewport camera), deliberately not dirtying
 		// the asset. Read on main by RenderSnapshotBuilder; hidden automatically during PIE.
 		TUsePointer<SceneWorld> world = gEditorAppContext->EditorScenesManager->GetCurrentWorld();
+	    TypeSerializer<VisualizeMode>::EditorControl(&world->GetDebugDraw()->Visualize, "Visualize Mode");
 		ImGui::Checkbox("Show Editor Grid", &world->ShowEditorGrid);
 		ImGui::Checkbox("Show Shadow Cascades", &world->ShowShadowCascades);
 		ImGui::SetItemTooltip("Tints each pixel by the shadow cascade it samples. The gradients between bands are the cascade blend zones.");

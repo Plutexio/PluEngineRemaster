@@ -51,13 +51,25 @@ void InitWorkerThread()
     gSlangGlobalSession->createSession(sessionDesc, gSlangSession.writeRef());
 }
 
+static constexpr int kShaderParametersCacheVersion = 2;
+
+static bool IsShaderParametersCacheCurrent(const JSON& paramsJson)
+{
+    return paramsJson.is_object()
+        && paramsJson.value("Version", 0) == kShaderParametersCacheVersion
+        && paramsJson.contains("BufferSize")
+        && paramsJson.contains("Parameters");
+}
+
 void Plu::ShaderManager::LoadParameters(PluUUID shaderUuid, Path parametersPath)
 {
-    DynamicArray<ShaderParameter> parameters;
     std::optional<JSON> j = DiskManager::LoadJson(parametersPath.ToString().ToWide());
-    if (!j.has_value()) return;
-    TypeSerializer<DynamicArray<ShaderParameter>>::Deserialize(mAppInfo->ConstructDeserializationContext(), j.value(), &parameters);
-    mPendingParameterLoads.PushBack({shaderUuid, std::move(parameters)});
+    if (!j.has_value() || !IsShaderParametersCacheCurrent(j.value())) return;
+    PendingParameterLoad load;
+    load.ShaderUuid = shaderUuid;
+    load.BufferSize = j.value()["BufferSize"].get<UInt64>();
+    TypeSerializer<DynamicArray<ShaderParameter>>::Deserialize(mAppInfo->ConstructDeserializationContext(), j.value()["Parameters"], &load.Parameters);
+    mPendingParameterLoads.PushBack(std::move(load));
 }
 
 Plu::Path Plu::ShaderManager::CompileShaderOnWorker(Path slangPath, ApplicationInfo* appInfo)
@@ -83,7 +95,9 @@ Plu::Path Plu::ShaderManager::CompileShaderOnWorker(Path slangPath, ApplicationI
 
     std::optional<JSON> shaderTimestamps = DiskManager::LoadJson(timestampsPath);
     if (shaderTimestamps.has_value()) {
-        if (shaderTimestamps.value()[slangPath.GetStem().CStr()] == GetFileEditTime(slangPath) && FileExists(cachePath) && FileExists(paramsPath)) {
+        std::optional<JSON> cachedParams = FileExists(paramsPath) ? DiskManager::LoadJson(paramsPath) : std::nullopt;
+        const bool paramsCacheCurrent = cachedParams.has_value() && IsShaderParametersCacheCurrent(cachedParams.value());
+        if (shaderTimestamps.value()[slangPath.GetStem().CStr()] == GetFileEditTime(slangPath) && FileExists(cachePath) && paramsCacheCurrent) {
             PLU_CORE_INFO("Shader already in cache. Skipping compilation");
             return cachePath;
         }
@@ -99,9 +113,16 @@ Plu::Path Plu::ShaderManager::CompileShaderOnWorker(Path slangPath, ApplicationI
 
     slang::ProgramLayout* layout = shaderModule->getLayout();
     slang::TypeReflection* type = layout->findTypeByName("ShaderParams");
+    slang::TypeReflection* pointerType = type ? layout->findTypeByName("Ptr<ShaderParams>") : nullptr;
+    slang::TypeLayoutReflection* pointerLayout = pointerType ? layout->getTypeLayout(pointerType) : nullptr;
+    slang::TypeLayoutReflection* typeLayout = pointerLayout ? pointerLayout->getElementTypeLayout() : nullptr;
+    if (type && !typeLayout) {
+        PLU_CORE_ERROR("Shader {}: cannot reflect the layout of ShaderParams behind a pointer", slangPath.ToString());
+    }
     DynamicArray<ShaderParameter> parameters;
-    if (type) {
-        slang::TypeLayoutReflection* typeLayout = layout->getTypeLayout(type);
+    UInt64 parametersBufferSize = 0;
+    if (typeLayout) {
+        parametersBufferSize = typeLayout->getSize();
 
         for (UInt32 i = 0; i < typeLayout->getFieldCount(); i++) {
             slang::VariableLayoutReflection* fieldLayout = typeLayout->getFieldByIndex(i);
@@ -136,6 +157,7 @@ Plu::Path Plu::ShaderManager::CompileShaderOnWorker(Path slangPath, ApplicationI
             PLU_CORE_INFO("Shader Param {}, Type {}, numElements {}", name, scalarStrings[scalarType], numElements);
             ShaderParameter param;
             param.Name = name;
+            param.Size = fieldLayout->getTypeLayout()->getSize();
             param.NumElements = static_cast<int>(numElements);
             param.Offset = static_cast<int>(offset);
             param.Type = scalarStrings[scalarType];
@@ -163,7 +185,10 @@ Plu::Path Plu::ShaderManager::CompileShaderOnWorker(Path slangPath, ApplicationI
     newTimestamps[slangPath.GetStem().CStr()] = Plu::GetFileEditTime(slangPath);
     DiskManager::SaveJson(timestampsPath.ToString(), newTimestamps);
 
-    JSON paramsJson = TypeSerializer<DynamicArray<ShaderParameter>>::Serialize(&parameters);
+    JSON paramsJson;
+    paramsJson["Version"] = kShaderParametersCacheVersion;
+    paramsJson["BufferSize"] = parametersBufferSize;
+    paramsJson["Parameters"] = TypeSerializer<DynamicArray<ShaderParameter>>::Serialize(&parameters);
     DiskManager::SaveJson(paramsPath.ToString(), paramsJson);
 
     PLU_CORE_INFO("Shader Compiled and saved to {}", cachePath.ToNativeString());
@@ -193,16 +218,17 @@ void Plu::ShaderManager::Init(ApplicationInfo *appInfo)
 
 void Plu::ShaderManager::OnUpdate(float deltaTime)
 {
-    Queue<std::pair<PluUUIDType, DynamicArray<ShaderParameter>>> results;
+    Queue<PendingParameterLoad> results;
     mPendingParameterLoads.Drain(results);
-    std::pair<PluUUIDType, DynamicArray<ShaderParameter>> result;
+    PendingParameterLoad result;
     while (results.TryPopFront(result)) {
-        TUsePointer<ShaderInfo> info = mShaderInfos[result.first];
+        TUsePointer<ShaderInfo> info = mShaderInfos[result.ShaderUuid];
         if (!info) continue;
-        info->Parameters = std::move(result.second);
+        info->Parameters = std::move(result.Parameters);
+        info->ParametersBufferSize = result.BufferSize;
         info->ParametersLoaded = true;
-        mMaterialsThatUpdated.Remove(result.first);
-        UInt64 uuid = result.first;
+        mMaterialsThatUpdated.Remove(result.ShaderUuid);
+        UInt64 uuid = result.ShaderUuid;
         DispatchEvent("MaterialParametersLoaded", &uuid);
     }
 }
@@ -213,11 +239,11 @@ void Plu::ShaderManager::CompileShader(TUsePointer<ShaderInfo> shaderInfo)
     TUsePointer<Shader> shader = mShaders.FindOr(shaderInfo->Uuid, nullptr);
     if (!shader) return;
     mAppInfo->AppThreadPool->Run([shader, this, shaderInfo]() {
-        CompileShader(shader, shaderInfo->Uuid);
+        CompileShader(shader, shaderInfo->Uuid, SpecialShader::NothingSpecial);
     }, ETaskPrority::BACKGROUND);
 }
 
-void Plu::ShaderManager::CompileShader(TUsePointer<Shader> shader, PluUUIDType uuid)
+void Plu::ShaderManager::CompileShader(TUsePointer<Shader> shader, PluUUIDType uuid, SpecialShader specialType)
 {
     Path res = CompileShaderOnWorker(shader->GetPathToSlang(), mAppInfo);
     PathW paramsPath = ShaderCacheAdapter::GetInstance()->RequestPathForCache().ToString().ToWide();
@@ -228,6 +254,8 @@ void Plu::ShaderManager::CompileShader(TUsePointer<Shader> shader, PluUUIDType u
     shader->mPathToAPILang = res;
     mShaders.Insert(uuid, shader);
     mAppInfo->AppGraphicsApiController->NewShader(shader, mAppInfo->AppAssetManager->GetAssetData(uuid));
+    if (specialType == SpecialShader::NothingSpecial) return;
+    mAppInfo->AppGraphicsApiController->LoadSpecialShader(shader, mAppInfo->AppAssetManager->GetAssetData(uuid), specialType);
 }
 
 void Plu::ShaderManager::ScanDirectory(Path dir)
@@ -269,18 +297,9 @@ void Plu::ShaderManager::ResolveMaterial(TUsePointer<MaterialInfo> materialInfo)
 }
 
 UInt64 Plu::ShaderManager::GetBufferSizeForShader(const PluUUID &shaderUUID) const {
-    DynamicArray<ShaderParameter> params;
     auto info = mShaderInfos.Find(shaderUUID);
-    if (!info) return 0;
-    UInt64 bufferSize = 0;
-    for (const ShaderParameter& param : info->GetRaw()->Parameters) {
-        PrimitiveTypeInfo* primType = TypeRegistry::GetInstance()->FindPrimitiveByName(param.Type);
-        if (!primType) return 0;
-        UInt64 size = primType->TypeSize;
-        size *= param.NumElements;
-        bufferSize += size;
-    }
-    return bufferSize;
+    if (!info || !*info) return 0;
+    return (*info)->ParametersBufferSize;
 }
 
 bool Plu::ShaderManager::IsShaderLoaded(PluUUID &uuid) const
@@ -288,7 +307,7 @@ bool Plu::ShaderManager::IsShaderLoaded(PluUUID &uuid) const
     return mShaderInfos.Contains(uuid);
 }
 
-void Plu::ShaderManager::LoadShader(TUsePointer<ShaderInfo> shaderInfo)
+void Plu::ShaderManager::LoadShader(TUsePointer<ShaderInfo> shaderInfo, SpecialShader specialType)
 {
     if (IsShaderLoaded(shaderInfo->Uuid)) return;
     mShaderInfos.Insert(shaderInfo->Uuid, shaderInfo);
@@ -299,8 +318,8 @@ void Plu::ShaderManager::LoadShader(TUsePointer<ShaderInfo> shaderInfo)
     Path slangPath = FSUtils::ResolvePath(shaderInfo->RelativePathToSlang, assetPath.GetParentPath());
     shader->mPathToSlang = slangPath;
     TUsePointer<Shader> shaderUser = shader;
-    mAppInfo->AppThreadPool->Run([shaderUser, this, shaderInfo]() {
-        CompileShader(shaderUser, shaderInfo->Uuid);
+    mAppInfo->AppThreadPool->Run([shaderUser, this, shaderInfo, specialType]() {
+        CompileShader(shaderUser, shaderInfo->Uuid, specialType);
     }, ETaskPrority::BACKGROUND);
 }
 

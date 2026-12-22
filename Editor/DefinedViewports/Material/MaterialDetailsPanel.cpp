@@ -51,11 +51,23 @@ void Plu::MaterialDetailsPanel::OnUpdate(float deltaTime)
 		                PanelChangedAsset();
 		            }
 		        } else {
-		            char* paramData = static_cast<char *>(param.Data);
-		            for (int i = 0; i < param.ShaderParam.NumElements; i++) {
-		                char* itemData = paramData + i * param.PrimType->TypeSize;
-		                if (param.PrimType->EditorControlPtr(itemData, String::Format("{0} {1}", param.ShaderParam.Name, ComponentsSigns[i]))) {
-		                    PanelChangedAsset();
+		            if (param.ShaderParam.Name.ToLower().Contains("color")) {
+		                if (param.ShaderParam.NumElements == 3) {
+		                    if (ImGui::ColorEdit3(param.ShaderParam.Name.CStr(), static_cast<float *>(param.Data))) {
+		                        PanelChangedAsset();
+		                    }
+		                } else if (param.ShaderParam.NumElements == 4) {
+		                    if (ImGui::ColorEdit4(param.ShaderParam.Name.CStr(), static_cast<float *>(param.Data))) {
+		                        PanelChangedAsset();
+		                    }
+		                }
+		            } else {
+		                char* paramData = static_cast<char *>(param.Data);
+		                for (int i = 0; i < param.ShaderParam.NumElements; i++) {
+		                    char* itemData = paramData + i * param.PrimType->TypeSize;
+		                    if (param.PrimType->EditorControlPtr(itemData, String::Format("{0} {1}", param.ShaderParam.Name, ComponentsSigns[i]))) {
+		                        PanelChangedAsset();
+		                    }
 		                }
 		            }
 		        }

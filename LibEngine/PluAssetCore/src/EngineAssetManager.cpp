@@ -386,14 +386,11 @@ Plu::TUsePointer<Plu::AssetDescriptor> Plu::EngineAssetManager::GetAssetDescript
 
 Plu::TUsePointer<Plu::IAssetData> Plu::EngineAssetManager::GetAssetData(PluUUID uuid)
 {
-    PLU_PROFILE_SCOPE("GetAssetData");
-    // Fast path: already loaded — safe from any thread
     {
         std::shared_lock lock(mMutex);
         auto found = mAssetDataMap.Find(uuid);
         if (found) return *found;
     }
-    // Lazy-load: I/O + possible GL setup — main thread only
     PLU_CORE_ASSERT(IsOnMainThread(), "GetAssetData: asset not loaded and called off main thread; use GetAssetDataNoLoad");
     TUsePointer<AssetDescriptor> desc;
     {
@@ -401,7 +398,7 @@ Plu::TUsePointer<Plu::IAssetData> Plu::EngineAssetManager::GetAssetData(PluUUID 
         auto found = mAssetMap.Find(uuid);
         if (found) desc = *found;
     }
-    if (desc) LoadAssetData(desc); // internally takes unique_lock for Insert
+    if (desc) LoadAssetData(desc);
     std::shared_lock lock(mMutex);
     auto found = mAssetDataMap.Find(uuid);
     if (!found) return nullptr;
@@ -492,21 +489,12 @@ Plu::TUsePointer<Plu::IAssetData> Plu::EngineAssetManager::GetAssetData(Path ass
 {
     CheckOwnerThread();
     UInt64 uuid;
-    TUsePointer<AssetDescriptor> desc;
     {
         std::shared_lock lock(mMutex);
         if (!mAssetPathByUUIDMap.Contains(assetPath)) return nullptr;
         uuid = *mAssetPathByUUIDMap.Find(assetPath);
-        auto dataFound = mAssetDataMap.Find(uuid);
-        if (dataFound) return *dataFound;
-        auto descFound = mAssetMap.Find(uuid);
-        if (descFound) desc = *descFound;
     }
-    if (desc) LoadAssetData(desc); // internally takes unique_lock for Insert
-    std::shared_lock lock(mMutex);
-    auto found = mAssetDataMap.Find(uuid);
-    if (!found) return nullptr;
-    return *found;
+    return GetAssetData(uuid);
 }
 
 DynamicArray<Plu::TUsePointer<Plu::IAssetLoader>> Plu::EngineAssetManager::GetAssetLoadersForExtension(String extension)

@@ -8,16 +8,18 @@
 #include <shader-slang/slang.h>
 #include <shader-slang/slang-com-ptr.h>
 
+#include "PluBase/PluUUID.h"
 #include "PluEngine/Core.h"
 #include "PluEngine/Core/Objects/EngineObject.h"
-#include "PluSTL/PluSTL_FWD.h"
-#include "ShaderManager.generated.h"
-#include "PluBase/PluUUID.h"
+#include "PluEngine/Render/GraphicsAPIController.h"
 #include "PluSTL/Concurrent/ConcurrentArray.h"
 #include "PluSTL/Concurrent/ConcurrentQueue.h"
+#include "PluSTL/PluSTL_FWD.h"
+#include "ShaderManager.generated.h"
 
 namespace Plu
 {
+    enum class SpecialShader;
     struct MaterialInfo;
     struct ShaderParameter;
     struct ShaderInfo;
@@ -30,12 +32,19 @@ namespace Plu
         ApplicationInfo* mAppInfo = nullptr;
         HashMap<PluUUIDType, TUsePointer<ShaderInfo>> mShaderInfos;
         ConcurrentHashMap<PluUUIDType, TUsePointer<Shader>> mShaders;
-        ConcurrentQueue<std::pair<PluUUIDType, DynamicArray<ShaderParameter>>> mPendingParameterLoads;
+        struct PendingParameterLoad
+        {
+            PluUUIDType ShaderUuid = 0;
+            DynamicArray<ShaderParameter> Parameters;
+            UInt64 BufferSize = 0;
+        };
+
+        ConcurrentQueue<PendingParameterLoad> mPendingParameterLoads;
         HashMap<PluUUIDType, HashSet<PluUUIDType>> mMaterialsThatUpdated;
 
         void LoadParameters(PluUUID shaderUuid, Path parametersPath);
         Path CompileShaderOnWorker(Path slangPath, ApplicationInfo* appInfo);
-        void CompileShader(TUsePointer<Shader> shader, PluUUIDType uuid);
+        void CompileShader(TUsePointer<Shader> shader, PluUUIDType uuid, SpecialShader specialType);
     public:
         ShaderManager();
         ~ShaderManager() override;
@@ -52,7 +61,7 @@ namespace Plu
         UInt64 GetBufferSizeForShader(const PluUUID &shaderUUID) const;
 
         bool IsShaderLoaded(PluUUID& uuid) const;
-        void LoadShader(TUsePointer<ShaderInfo> shaderInfo);
+        void LoadShader(TUsePointer<ShaderInfo> shaderInfo, SpecialShader specialType = SpecialShader::NothingSpecial);
         TUsePointer<Shader> GetShader(PluUUID& uuid);
     };
 }

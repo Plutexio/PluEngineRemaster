@@ -28,6 +28,7 @@
 #include "PluEngine/Vulkan/ImGui/VulkanImGuiRendererBackend.h"
 #include "PluEngine/Vulkan/Utils/SingleTimCommands.h"
 
+#include <algorithm>
 #include <cstring>
 
 #include "PluEngine/AssetCore/EngineAssetManager.h"
@@ -111,6 +112,31 @@ namespace
         createInfo.pfnUserCallback = VulkanDebugCallback;
         createInfo.pUserData = const_cast<Plu::VulkanValidationSettings*>(settings);
         return createInfo;
+    }
+
+    void WriteMaterialParameter(char* bufferMemory, UInt64 bufferSize, const Plu::MaterialParameter& param)
+    {
+        const Plu::ShaderParameter& shaderParam = param.ShaderParam;
+        if (!param.Data || !param.PrimType || shaderParam.Offset < 0) return;
+        const UInt64 offset = static_cast<UInt64>(shaderParam.Offset);
+        if (offset + shaderParam.Size > bufferSize) return;
+
+        const UInt64 elementCount = static_cast<UInt64>(std::max(shaderParam.NumElements, 1));
+        const UInt64 hostSize = param.PrimType->TypeSize * elementCount;
+        char* destination = bufferMemory + offset;
+
+        if (hostSize == shaderParam.Size) {
+            memcpy(destination, param.Data, hostSize);
+            return;
+        }
+
+        if (shaderParam.Type == "Bool" && shaderParam.Size == sizeof(UInt32) * elementCount) {
+            const bool* source = static_cast<const bool*>(param.Data);
+            for (UInt64 element = 0; element < elementCount; element++) {
+                const UInt32 value = source[element] ? 1u : 0u;
+                memcpy(destination + element * sizeof(UInt32), &value, sizeof(UInt32));
+            }
+        }
     }
 }
 
@@ -653,15 +679,31 @@ void Plu::VulkanGraphicsController::NewShader(TUsePointer<Shader> shader, TUsePo
         state.Shader = newApiShader;
         TUsePointer<GraphicsPipeline> pipeline = mAppInfo->AppObjectManager->CreateObjectForThread<GraphicsPipeline>(lock);
         pipeline->Init(&state, &mPluVkContext);
-        if (mGraphicsPipelines.IsEmpty()) {
-            mPurplePipeline = pipeline;
-        }
         mGraphicsPipelines.Insert(state, pipeline);
         mShaders.Insert(shaderInfo->Uuid, newApiShader);
     } else {
         shader->FreePrecompiledCode();
         mAppInfo->AppObjectManager->DestroyObject(newApiShader->GetObjectHandle());
     }
+}
+void Plu::VulkanGraphicsController::LoadSpecialShader(TUsePointer<Shader> shader, TUsePointer<ShaderInfo> shaderInfo,
+                                                      SpecialShader type)
+{
+    mGraphicsPipelines.ForEach(
+            [this, shader, type, shaderInfo](const GraphicsPipelineState& state, const TUsePointer<GraphicsPipeline>& pipeline) {
+        if (state.Shader == mShaders.FindOr(shaderInfo->Uuid, nullptr)) {
+            switch (type) {
+                case SpecialShader::NothingSpecial:
+                    break;
+                case SpecialShader::Invalid:
+                    mPurplePipeline = pipeline;
+                    break;
+                case SpecialShader::Normal:
+                    mNormalDebugPipeline = pipeline;
+                    break;
+            }
+        }
+    });
 }
 
 void Plu::VulkanGraphicsController::LoadMesh(TUsePointer<StaticMesh> staticMesh)
@@ -861,12 +903,16 @@ void Plu::VulkanGraphicsController::RenderView(Plu::RenderView *renderView)
         const bool hasMaterialShader = material && material->MaterialShader;
         const PluUUID shaderUuid = hasMaterialShader ? material->MaterialShader->Uuid : PluUUID(0);
         TUsePointer<GraphicsPipeline> pipelineToUse;
-        state.Shader = hasMaterialShader ? mShaders.FindOr(shaderUuid, nullptr) : nullptr;
-        if (state.Shader) {
-            pipelineToUse = mGraphicsPipelines.FindOr(state, nullptr);
-        }
-        if (!pipelineToUse) {
-            pipelineToUse = mPurplePipeline;
+        if (renderView->Visualize == VisualizeMode::NOTHING) {
+            state.Shader = hasMaterialShader ? mShaders.FindOr(shaderUuid, nullptr) : nullptr;
+            if (state.Shader) {
+                pipelineToUse = mGraphicsPipelines.FindOr(state, nullptr);
+            }
+            if (!pipelineToUse) {
+                pipelineToUse = mPurplePipeline;
+            }
+        } else if (renderView->Visualize == VisualizeMode::NORMALS) {
+            pipelineToUse = mNormalDebugPipeline;
         }
 
         if (!lastPipeline || lastPipeline != pipelineToUse) {
@@ -898,10 +944,9 @@ void Plu::VulkanGraphicsController::RenderView(Plu::RenderView *renderView)
         if (hasMaterialShader && mMaterialBuffers[mCurrentFrame].Contains(opaqueItem->Material)) {
             TUsePointer<Buffer<char>> buffer = mMaterialBuffers[mCurrentFrame][opaqueItem->Material];
             if (buffer) {
-                void* bufferMem = buffer->GetMappedMemory();
+                char* bufferMem = static_cast<char *>(buffer->GetMappedMemory());
                 for (const MaterialParameter& param: material->Parameters) {
-                    char* mem = static_cast<char *>(bufferMem) + param.ShaderParam.Offset;
-                    memcpy(mem, param.Data, param.ShaderParam.NumElements * param.PrimType->TypeSize);
+                    WriteMaterialParameter(bufferMem, buffer->GetSizeInBytes(), param);
                 }
                 paramBufferAddress = buffer->GetAddress();
             }

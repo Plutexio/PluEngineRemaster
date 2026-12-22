@@ -61,6 +61,13 @@ namespace Plu
         ImGui::PushStyleVar(ImGuiStyleVar_FrameRounding, 0.0f);
         if (ImGuiWidgets::IconButton(ICON_FA_MINUS "##Minimize", buttonDimensions))
         {
+            if (window == gApplicationInfo->AppWindow) {
+                if (gApplicationInfo->AppInputBackend->GetKeyboard().IsDown(Key::LeftShift)) {
+                    gApplicationInfo->AppWindowsManager->GetWindows().ForEach([](const TOwningPointer<IWindow>& window) {
+                        window->Minimize();
+                    });
+                }
+            }
             window->Minimize();
         }
         if (ImGuiWidgets::IconButton(ICON_FA_EXPAND "##Maximize", buttonDimensions))
