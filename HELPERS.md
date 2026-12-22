@@ -528,6 +528,7 @@ Built from a brace list (`DynamicArray<int> a = {1, 2, 3};`) and assigned from o
 | `void SwapItems(SizeType a, SizeType b)` | Zamiana dwóch elementów (no-op przy złych indeksach). |
 | `void Swap(DynamicArray&)` | Zamiana zawartości dwóch tablic (O(1), zamienia też alokatory). |
 | `void Fill(const T&)` | Nadpisuje wszystkie istniejące elementy; **nie zmienia rozmiaru** (najpierw `Resize`). |
+| `template void ForEach(Func)` (+ `const`) | Calls `func(item)` for every element, front to back; takes `T&` (may modify in place), `const T&` on a const array. No index argument, unlike `ConcurrentArray::ForEach`. Do not add or remove elements from inside `func`. |
 
 **Transformacje** (zwracają nową tablicę, nie modyfikują źródła):
 
