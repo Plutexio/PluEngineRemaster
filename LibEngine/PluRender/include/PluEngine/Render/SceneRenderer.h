@@ -9,7 +9,6 @@
 
 namespace Plu
 {
-    struct MaterialInfo;
     struct CameraView;
     class WorldComponent;
     class StaticMeshComponent;
@@ -33,7 +32,9 @@ namespace Plu
         {
             HashMap<UInt64, TUsePointer<StaticMeshComponent>> mStaticMeshComponents;
             HashMap<UInt64, HashSet<UInt64>> mStaticMeshCompsPerMaterial;
-            HashMap<UInt64, TUsePointer<MaterialInfo>> mStaticMeshCompsOldMaterials;
+            HashMap<UInt64, UInt64> mMaterialPerStaticMeshComp;
+
+            void RemoveFromMaterialGroup(UInt64 componentUuid);
         };
         HashMap<EngineObjectHandle, SceneRenderInfo> mSceneRenderInfos;
 

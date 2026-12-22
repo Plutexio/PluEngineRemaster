@@ -1,12 +1,11 @@
 #include "TestFramework.h"
 
+#include "EngineRuntime.h"
 #include "FakeImGuiBackends.h"
 #include "FakeWindow.h"
 
 #include "imgui_internal.h"
 
-#include "PluBase/Log.h"
-#include "PluBase/ThreadAffinity.h"
 #include "PluEngine/Platform/WindowsManager.h"
 #include "PluEngine/Render/ImGui/ImGuiManager.h"
 
@@ -18,19 +17,6 @@ using namespace PluTest;
 namespace
 {
     using Calls = std::vector<std::string>;
-
-    struct EngineRuntime
-    {
-        EngineRuntime()
-        {
-            static const bool initialized = [] {
-                Log::Init();
-                RegisterMainThread();
-                return true;
-            }();
-            (void)initialized;
-        }
-    };
 
     struct ImGuiManagerFixture : EngineRuntime
     {

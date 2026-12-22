@@ -40,6 +40,17 @@ void Plu::SceneRenderer::UnsubscribeSceneEvents(EngineObjectHandle worldHandle)
     mSceneRenderInfos.Remove(worldHandle);
 }
 
+void Plu::SceneRenderer::SceneRenderInfo::RemoveFromMaterialGroup(UInt64 componentUuid)
+{
+    const UInt64* materialUuid = mMaterialPerStaticMeshComp.Find(componentUuid);
+    if (!materialUuid) return;
+    if (HashSet<UInt64>* components = mStaticMeshCompsPerMaterial.Find(*materialUuid)) {
+        components->Remove(componentUuid);
+        if (components->IsEmpty()) mStaticMeshCompsPerMaterial.Remove(*materialUuid);
+    }
+    mMaterialPerStaticMeshComp.Remove(componentUuid);
+}
+
 void Plu::SceneRenderer::SceneWorldComponentDestroy(TUsePointer<SceneWorld> world,
     TUsePointer<GameObjectComponent> component)
 {
@@ -50,6 +61,7 @@ void Plu::SceneRenderer::SceneWorldComponentDestroy(TUsePointer<SceneWorld> worl
     }))
         return;
     SceneRenderInfo* renderInfo = &mSceneRenderInfos[world->GetObjectHandle()];
+    renderInfo->RemoveFromMaterialGroup(component->Uuid);
     renderInfo->mStaticMeshComponents.Remove(component->Uuid);
 }
 
@@ -83,14 +95,11 @@ void Plu::SceneRenderer::RecalculateComponent(TUsePointer<WorldComponent> compon
 {
     SceneRenderInfo* renderInfo = &mSceneRenderInfos[component->GetParentGameObject()->GetWorld()->GetObjectHandle()];
     if (component->GetClass()->IsDerivedOfOrSame(StaticMeshComponent::GetStaticClass())) {
-        if (renderInfo->mStaticMeshCompsOldMaterials.Contains(component->Uuid)) {
-            TUsePointer<MaterialInfo> oldMaterial = renderInfo->mStaticMeshCompsOldMaterials[component->Uuid];
-            renderInfo->mStaticMeshCompsPerMaterial[oldMaterial->Uuid].Remove(component->Uuid);
-        }
+        renderInfo->RemoveFromMaterialGroup(component->Uuid);
         TUsePointer<StaticMeshComponent> staticMeshComponent = component;
         TUsePointer<MaterialInfo> material = staticMeshComponent->GetMaterial();
         if (!material) return;
-        renderInfo->mStaticMeshCompsOldMaterials[component->Uuid] = material;
+        renderInfo->mMaterialPerStaticMeshComp[component->Uuid] = material->Uuid;
         renderInfo->mStaticMeshCompsPerMaterial[material->Uuid].Insert(component->Uuid);
     }
 }

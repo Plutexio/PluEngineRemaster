@@ -65,6 +65,13 @@ void Plu::GameObject::Cleanup()
 		if (!attached) continue;
 		attached->DetachFromParent(EAttachmentRule::KeepWorld);
 	}
+	for (const auto& component : mComponents) {
+		mWorld->DeleteGameObjectComponent(component);
+	}
+	for (const auto& component : *GetObjectWorldComponents()) {
+		if (!component) continue;
+		mWorld->DeleteGameObjectComponent(mObjectManager->GetObjectAsOwner<WorldComponent>(component->GetObjectHandle()));
+	}
 	for (auto component : mComponents) {
 		mObjectManager->DestroyObject(*component->GetEngineObjectHandle());
 	}

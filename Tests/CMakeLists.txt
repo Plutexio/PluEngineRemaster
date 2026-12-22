@@ -51,6 +51,7 @@ if(TARGET PluRender)
             ${CMAKE_SOURCE_DIR}/PluSTL/tests/Main.cpp
             PluRenderTests/Test_ImGuiManager.cpp
             PluRenderTests/Test_VulkanImGuiRendererBackend.cpp
+            PluRenderTests/Test_SceneRenderer.cpp
     )
 
     target_include_directories(PluRenderTests PRIVATE
