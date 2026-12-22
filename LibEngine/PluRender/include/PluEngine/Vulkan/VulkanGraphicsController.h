@@ -29,6 +29,7 @@ namespace Plu
     {
         Matrix4 ModelMatrix;
         VkDeviceAddress FrameData;
+        VkDeviceAddress ShaderParameters;
     };
 
     PLU_ENUM(PyNamespace=Plu)
@@ -78,6 +79,9 @@ namespace Plu
 
         ConcurrentHashSet<PluUUIDType> mMeshesInLoading;
         ConcurrentHashMap<PluUUIDType, std::pair<TOwningPointer<IndexBuffer>, TOwningPointer<VertexBuffer>>> mMeshesBuffers;
+
+        HashMap<UInt64, HashSet<UInt64>> mMaterialsThatUpdated;
+        StaticArray<HashMap<PluUUIDType, TOwningPointer<Buffer<char>>>, FramesInFlight> mMaterialBuffers;
 
         //Render Targets
         ConcurrentHashMap<PluUUIDType, RenderTargetVkImpl> mRenderTargets;

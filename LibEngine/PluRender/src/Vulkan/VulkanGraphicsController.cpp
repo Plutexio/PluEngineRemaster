@@ -875,6 +875,32 @@ void Plu::VulkanGraphicsController::RenderView(Plu::RenderView *renderView)
             vertexBuffer = buffers.second;
         });
 
+        VkDeviceAddress paramBufferAddress = NULL;
+        UInt64 bufferSize = mAppInfo->AppShaderManager->GetBufferSizeForShader(shaderUuid);
+        if (!mMaterialsThatUpdated[shaderUuid].Contains(material->Uuid) && bufferSize > 0) {
+            mMaterialsThatUpdated[shaderUuid].Insert(material->Uuid);
+            for (int frameForBuffer = 0; frameForBuffer < FramesInFlight; frameForBuffer++) {
+                TOwningPointer<Buffer<char>> buffer = CreateOwning<Buffer<char>>(
+                    VK_BUFFER_USAGE_SHADER_DEVICE_ADDRESS_BIT,
+                    VMA_ALLOCATION_CREATE_MAPPED_BIT | VMA_ALLOCATION_CREATE_HOST_ACCESS_ALLOW_TRANSFER_INSTEAD_BIT | VMA_ALLOCATION_CREATE_HOST_ACCESS_SEQUENTIAL_WRITE_BIT,
+                    bufferSize,
+                    &mPluVkContext
+                );
+                mMaterialBuffers[frameForBuffer].Insert(material->Uuid, buffer);
+            }
+        }
+        if (mMaterialBuffers[mCurrentFrame].Contains(opaqueItem->Material)) {
+            TUsePointer<Buffer<char>> buffer = mMaterialBuffers[mCurrentFrame][opaqueItem->Material];
+            if (buffer) {
+                void* bufferMem = buffer->GetMappedMemory();
+                for (const MaterialParameter& param: material->Parameters) {
+                    char* mem = static_cast<char *>(bufferMem) + param.ShaderParam.Offset;
+                    memcpy(mem, param.Data, param.ShaderParam.NumElements * param.PrimType->TypeSize);
+                }
+                paramBufferAddress = buffer->GetAddress();
+            }
+        }
+
         VkDeviceSize offsets[] = {0};
         vkCmdBindDescriptorSets(mCommandBuffers[mCurrentFrame], VK_PIPELINE_BIND_POINT_GRAPHICS, mPluVkContext.PipelineLayout, 0,1,&mDescriptorSet,0, nullptr);
         vkCmdBindVertexBuffers(mCommandBuffers[mCurrentFrame], 0,1,vertexBuffer->GetVulkanBuffer(), offsets);
@@ -883,6 +909,7 @@ void Plu::VulkanGraphicsController::RenderView(Plu::RenderView *renderView)
         PushConstants pc{};
         pc.ModelMatrix = renderView->Instances[opaqueItem->FirstInstance];
         pc.FrameData = mFrameData[mCurrentFrame]->GetAddress();
+        pc.ShaderParameters = paramBufferAddress;
 
         vkCmdPushConstants(mCommandBuffers[mCurrentFrame], mPluVkContext.PipelineLayout, VK_SHADER_STAGE_VERTEX_BIT | VK_SHADER_STAGE_FRAGMENT_BIT, 0, sizeof(pc), &pc);
 
@@ -982,6 +1009,11 @@ void Plu::VulkanGraphicsController::Init(TUsePointer<SceneRenderer> sceneRendere
 
         PLU_CORE_INFO("VkAPI Initialized Vulkan Graphics API");
         mIsReadyToRender.store(true);
+    });
+
+    mAppInfo->AppShaderManager->SubscribeToEvent("MaterialParametersLoaded", [this](void* data) {
+        UInt64* uuidPtr = static_cast<UInt64 *>(data);
+        mMaterialsThatUpdated.Remove(*uuidPtr);
     });
 }
 

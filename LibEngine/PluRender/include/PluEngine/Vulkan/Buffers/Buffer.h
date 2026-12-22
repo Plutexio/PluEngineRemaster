@@ -71,6 +71,14 @@ namespace Plu
             return sizeof(T) * mElementCount;
         }
 
+        [[nodiscard]] void* GetMappedMemory() const
+        {
+            VmaAllocationInfo allocInfo;
+            vmaGetAllocationInfo(mContext->Allocator, mBufferAllocation, &allocInfo);
+
+            return allocInfo.pMappedData;
+        }
+
         [[nodiscard]] void* MapBuffer() const
         {
             void* mappedData = nullptr;
@@ -88,7 +96,7 @@ namespace Plu
             vmaFlushAllocation(mContext->Allocator, mBufferAllocation, 0, VK_WHOLE_SIZE);
         }
 
-        VkDeviceAddress GetAddress() const
+        [[nodiscard]] VkDeviceAddress GetAddress() const
         {
             VkBufferDeviceAddressInfo info = {};
             info.buffer = mBuffer;

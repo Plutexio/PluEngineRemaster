@@ -202,6 +202,8 @@ void Plu::ShaderManager::OnUpdate(float deltaTime)
         info->Parameters = std::move(result.second);
         info->ParametersLoaded = true;
         mMaterialsThatUpdated.Remove(result.first);
+        UInt64 uuid = result.first;
+        DispatchEvent("MaterialParametersLoaded", &uuid);
     }
 }
 
