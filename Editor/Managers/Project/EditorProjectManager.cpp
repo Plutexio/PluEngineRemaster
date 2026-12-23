@@ -236,6 +236,8 @@ namespace Plu
 
 		CopyPythonBindsFile();
 		mApplicationInfo->AppShaderManager->ScanDirectory(GetEngineAssetsPath().ToString().ToNarrow());
+		mApplicationInfo->AppShaderManager->ScanDirectory(GetProjectShadersDirectory().ToString().ToNarrow());
+		mApplicationInfo->AppShaderManager->LaunchShaderUpdateWatchers(GetProjectShadersDirectory().ToString().ToNarrow());
 		mEditorAppContext->EditorAssetManager->ScanDirectory(GetEngineAssetsPath().ToString().ToNarrow(), true);
 		mEditorAppContext->EditorAssetManager->ScanDirectory(GetProjectAssetsDirectory().ToString().ToNarrow());
 		mEditorAppContext->EditorScenesManager->Initialize(mApplicationInfo);

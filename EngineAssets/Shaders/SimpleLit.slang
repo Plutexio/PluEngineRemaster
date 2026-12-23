@@ -21,6 +21,7 @@ struct ShaderFrameData
 struct ShaderParams
 {
     float3 Color;
+    float ShadowColorMultiplier;
 }
 
 struct PushConstants
@@ -48,5 +49,8 @@ VSOut main(VSInput input, int vertexId : SV_VulkanVertexID, uniform PushConstant
 [shader("fragment")]
 float4 main(VSOut in, uniform PushConstants frameData)
 {
-    return float4(frameData.FrameData.DirLightColor, 1.0f);
+    float dot = dot(in.Normal, -frameData.FrameData.DirLightDirection);
+    dot = clamp(dot, 0, 1);
+    float3 color = lerp(frameData.Params.Color * frameData.Params.ShadowColorMultiplier, frameData.Params.Color, dot);
+    return float4(color, 1.0f);
 }

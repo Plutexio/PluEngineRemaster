@@ -683,8 +683,11 @@ Plu::String Plu::VulkanGraphicsController::APIShaderLangName()
 
 void Plu::VulkanGraphicsController::NewShader(TUsePointer<Shader> shader, TUsePointer<ShaderInfo> shaderInfo)
 {
-    if (mShaders.Contains(shaderInfo->Uuid)) return;
+    PLU_PROFILE_SCOPE("VulkanGraphicsController::NewShader");
+    shader->FreePrecompiledCode();
     shader->LoadPrecompiledCodeFromDisk();
+
+    TUsePointer<VulkanShader> previousShader = mShaders.FindOr(shaderInfo->Uuid, nullptr);
 
     ThreadObjectCreationContext ctx(GetMainThreadId());
     ThreadCreationLock lock(ctx);
@@ -695,8 +698,19 @@ void Plu::VulkanGraphicsController::NewShader(TUsePointer<Shader> shader, TUsePo
         state.Shader = newApiShader;
         TUsePointer<GraphicsPipeline> pipeline = mAppInfo->AppObjectManager->CreateObjectForThread<GraphicsPipeline>(lock);
         pipeline->Init(&state, &mPluVkContext);
-        mGraphicsPipelines.Insert(state, pipeline);
-        mShaders.Insert(shaderInfo->Uuid, newApiShader);
+        mGraphicsPipelines.InsertOrAssign(state, pipeline);
+        mShaders.InsertOrAssign(shaderInfo->Uuid, newApiShader);
+
+        if (previousShader) {
+            GraphicsPipelineState previousState;
+            previousState.Shader = previousShader;
+            ShaderToDestroy toDestroy;
+            toDestroy.Shader = previousShader;
+            toDestroy.Pipeline = mGraphicsPipelines.FindOr(previousState, nullptr);
+            toDestroy.ReplacementPipeline = pipeline;
+            mGraphicsPipelines.Remove(previousState);
+            mShadersToDestroy.PushBack(toDestroy);
+        }
     } else {
         shader->FreePrecompiledCode();
         mAppInfo->AppObjectManager->DestroyObject(newApiShader->GetObjectHandle());
@@ -983,7 +997,8 @@ void Plu::VulkanGraphicsController::RenderView(Plu::RenderView *renderView)
         const PluUUID shaderUuid = hasMaterialShader ? material->MaterialShader->Uuid : PluUUID(0);
         TUsePointer<GraphicsPipeline> pipelineToUse;
         if (renderView->Visualize == VisualizeMode::NOTHING) {
-            state.Shader = hasMaterialShader ? mShaders.FindOr(shaderUuid, nullptr) : nullptr;
+            const bool canUseMaterialShader = hasMaterialShader && material->MaterialShader->ParametersLoaded;
+            state.Shader = canUseMaterialShader ? mShaders.FindOr(shaderUuid, nullptr) : nullptr;
             if (state.Shader) {
                 pipelineToUse = mGraphicsPipelines.FindOr(state, nullptr);
             }
@@ -1301,6 +1316,38 @@ bool Plu::VulkanGraphicsController::IsMeshLoaded(PluUUID uuid, bool skeletal)
     }
 }
 
+void Plu::VulkanGraphicsController::CollectRetiredShaders()
+{
+    Queue<ShaderToDestroy> pending;
+    mShadersToDestroy.Drain(pending);
+    ShaderToDestroy retired;
+    while (pending.TryPopFront(retired)) {
+        if (retired.Pipeline) {
+            if (mPurplePipeline == retired.Pipeline) mPurplePipeline = retired.ReplacementPipeline;
+            if (mNormalDebugPipeline == retired.Pipeline) mNormalDebugPipeline = retired.ReplacementPipeline;
+        }
+        mRetiredShaders.PushBack(retired);
+    }
+}
+
+void Plu::VulkanGraphicsController::DestroyRetiredShader(const ShaderToDestroy& retired)
+{
+    if (retired.Pipeline) mAppInfo->AppObjectManager->DestroyObject(retired.Pipeline->GetObjectHandle());
+    if (retired.Shader) mAppInfo->AppObjectManager->DestroyObject(retired.Shader->GetObjectHandle());
+}
+
+void Plu::VulkanGraphicsController::UpdateRetiredShaders()
+{
+    PLU_PROFILE_SCOPE("VulkanGraphicsController::UpdateRetiredShaders");
+    CollectRetiredShaders();
+    mRetiredShaders.RemoveIf([this](ShaderToDestroy& retired) {
+        retired.FramesPassed++;
+        if (retired.FramesPassed <= FramesInFlight * 3) return false;
+        DestroyRetiredShader(retired);
+        return true;
+    });
+}
+
 void Plu::VulkanGraphicsController::OnUpdate(float deltaTime)
 {
     if (!mPurplePipeline) return;
@@ -1314,12 +1361,16 @@ void Plu::VulkanGraphicsController::OnUpdate(float deltaTime)
         }
     }
 
+    UpdateRetiredShaders();
+
     if (mIsReadyToRender.load()) {
-        mTargetsToResize.ForEach([this](UInt64 i, std::pair<PluUUIDType, IVec2>& target) {
-            if (!mRenderTargets.Contains(target.first)) return;
+        Queue<std::pair<PluUUIDType, IVec2>> targetsToResize;
+        mTargetsToResize.Drain(targetsToResize);
+        std::pair<PluUUIDType, IVec2> target;
+        while (targetsToResize.TryPopFront(target)) {
+            if (!mRenderTargets.Contains(target.first)) continue;
             ResizeRenderTargetImpl(target.first, target.second);
-        });
-        mTargetsToResize.Clear();
+        }
     }
 
     if (mHandledWindows.IsEmpty() || !mIsReadyToRender.load()) {
@@ -1424,6 +1475,7 @@ void Plu::VulkanGraphicsController::OnUpdate(float deltaTime)
     std::unique_lock queueGuard(mPluVkContext.QueueMutex);
     res = vkQueueSubmit(mPluVkContext.GraphicsQueue, 1, &submitInfo, mInFlightFences[mCurrentFrame]);
     if (res != VK_SUCCESS) {
+
         throw std::runtime_error("Queue Submit");
     }
 
@@ -1460,6 +1512,12 @@ void Plu::VulkanGraphicsController::Shutdown()
         mAppInfo->AppObjectManager->DestroyObject(retiredTarget.second.Image->GetObjectHandle());
     }
     mTargetsToDestroy.Clear();
+
+    CollectRetiredShaders();
+    for (const ShaderToDestroy& retired : mRetiredShaders) {
+        DestroyRetiredShader(retired);
+    }
+    mRetiredShaders.Clear();
 
     CleanupAfterWindow(mAppInfo->AppWindow);
     mShaders.ForEach([this](auto idx, const auto& shader) {

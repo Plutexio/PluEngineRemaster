@@ -12,8 +12,8 @@
 #include "Buffers/Buffer.h"
 #include "Buffers/PushConstantsBuffer.h"
 #include "Objects/GraphicsPipeline.h"
-#include "PluSTL/Concurrent/ConcurrentArray.h"
 #include "PluSTL/Concurrent/ConcurrentHashSet.h"
+#include "PluSTL/Concurrent/ConcurrentQueue.h"
 
 namespace Plu
 {
@@ -72,7 +72,17 @@ namespace Plu
         VkDescriptorSetLayout mDescriptorSetLayout = nullptr;
         VkDescriptorSet mDescriptorSet = nullptr;
 
+        struct ShaderToDestroy
+        {
+            Int32 FramesPassed = 0;
+            TUsePointer<VulkanShader> Shader;
+            TUsePointer<GraphicsPipeline> Pipeline;
+            TUsePointer<GraphicsPipeline> ReplacementPipeline;
+        };
+
         ConcurrentHashMap<PluUUIDType, TUsePointer<VulkanShader>> mShaders;
+        ConcurrentQueue<ShaderToDestroy> mShadersToDestroy;
+        DynamicArray<ShaderToDestroy> mRetiredShaders;
 
         std::atomic_bool mRebuildPipeline = false;
         std::atomic_bool mCommandBuffersStarted = false;
@@ -92,11 +102,15 @@ namespace Plu
         //Render Targets
         ConcurrentHashMap<PluUUIDType, RenderTargetVkImpl> mRenderTargets;
         std::atomic<PluUUIDType> mCurrentRenderTargetID = 1;
-        ConcurrentArray<std::pair<PluUUIDType, IVec2>> mTargetsToResize;
+        ConcurrentQueue<std::pair<PluUUIDType, IVec2>> mTargetsToResize;
         DynamicArray<std::pair<UInt8, RenderTargetVkImpl>> mTargetsToDestroy;
 
         //When any modifications to Shaders happen
         std::mutex mSwapchainMutex;
+
+        void CollectRetiredShaders();
+        void DestroyRetiredShader(const ShaderToDestroy& retired);
+        void UpdateRetiredShaders();
 
         void CreateInstance();
         void CreateDebugMessenger(const VkDebugUtilsMessengerCreateInfoEXT& createInfo);
