@@ -52,6 +52,7 @@ namespace Plu
         VkDescriptorPool DescriptorPool;
         VmaAllocator Allocator;
         VkPhysicalDeviceProperties PhysicalDeviceProperties;
+        VkFormat DepthFormat = VK_FORMAT_UNDEFINED;
 
         UInt32 GraphicsQueueIdx;
 

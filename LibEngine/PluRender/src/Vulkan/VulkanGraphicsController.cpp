@@ -626,6 +626,21 @@ void Plu::VulkanGraphicsController::CreateFences()
         }
     }
 }
+void Plu::VulkanGraphicsController::FindDepthFormat()
+{
+    DynamicArray<VkFormat> depthFormats = {VK_FORMAT_D32_SFLOAT_S8_UINT, VK_FORMAT_D24_UNORM_S8_UINT};
+    for (VkFormat format: depthFormats) {
+        VkFormatProperties2 formatProps = {};
+        formatProps.sType = VK_STRUCTURE_TYPE_FORMAT_PROPERTIES_2;
+        vkGetPhysicalDeviceFormatProperties2(mPluVkContext.PhysicalDevice, format, &formatProps);
+        if (formatProps.formatProperties.optimalTilingFeatures & VK_FORMAT_FEATURE_DEPTH_STENCIL_ATTACHMENT_BIT) {
+            mPluVkContext.DepthFormat = format;
+            return;
+        }
+    }
+    PLU_CORE_CRITICAL("VkAPI No valid depth format");
+    throw std::runtime_error("VkAPI No valid depth format");
+}
 
 void Plu::VulkanGraphicsController::CleanupAfterWindow(TUsePointer<IWindow> window)
 {
@@ -737,8 +752,8 @@ Plu::PluUUID Plu::VulkanGraphicsController::CreateRenderTarget(
     ThreadObjectCreationContext ctx(GetMainThreadId());
     ThreadCreationLock lock(ctx);
     UInt32 infoChannels = 0;
-    PLU_CORE_ASSERT(renderTargetInfo->Type != RenderTargetType::DEPTH, "Depth Render Target not supported yet!")
-    VkFormat renderTargetFormat;
+    VkFormat renderTargetFormat = VK_FORMAT_UNDEFINED;
+    VkFormat renderTargetFormatDepth = VK_FORMAT_UNDEFINED;
     switch (renderTargetInfo->Type) {
         case RenderTargetType::COLOR1:
             renderTargetFormat = VK_FORMAT_R8_UNORM;
@@ -749,23 +764,52 @@ Plu::PluUUID Plu::VulkanGraphicsController::CreateRenderTarget(
             infoChannels = 4;
             break;
         case RenderTargetType::DEPTH:
-            infoChannels = -1;
+            infoChannels = 0;
+            renderTargetFormatDepth = mPluVkContext.DepthFormat;
+            break;
+        case RenderTargetType::COLOR3D:
+            renderTargetFormat = VK_FORMAT_B8G8R8A8_UNORM;
+            renderTargetFormatDepth = mPluVkContext.DepthFormat;
+            infoChannels = 4;
             break;
     }
-    TOwningPointer<ImageInfo> imageInfo = ImageInfo::CreateEmpty(renderTargetInfo->Width, renderTargetInfo->Height, infoChannels);
-    TUsePointer<TextureImage> image = mAppInfo->AppObjectManager->CreateObjectForThread<TextureImage>(lock,
-        imageInfo,
-        renderTargetFormat,
-        VK_IMAGE_TILING_OPTIMAL,
-        VK_IMAGE_USAGE_COLOR_ATTACHMENT_BIT | VK_IMAGE_USAGE_TRANSFER_DST_BIT | VK_IMAGE_USAGE_SAMPLED_BIT,
-        &mPluVkContext
-    );
-    TUsePointer<TextureView> imageView = mAppInfo->AppObjectManager->CreateObjectForThread<TextureView>(lock,
-        image.GetRaw(),
-        &mPluVkContext
-    );
-    TransitionImageLayout(*image->GetVulkanImage(), renderTargetFormat, VK_IMAGE_LAYOUT_UNDEFINED, VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL, &mPluVkContext);
-    mRenderTargets.Insert(uuid, {image, imageView, uuid});
+    RenderTargetVkImpl target;
+    target.Uuid = uuid;
+    if (infoChannels != 0 && renderTargetFormat != VK_FORMAT_UNDEFINED) {
+        TOwningPointer<ImageInfo> imageInfo = ImageInfo::CreateEmpty(renderTargetInfo->Width, renderTargetInfo->Height, infoChannels);
+        TUsePointer<TextureImage> image = mAppInfo->AppObjectManager->CreateObjectForThread<TextureImage>(lock,
+            imageInfo,
+            renderTargetFormat,
+            VK_IMAGE_TILING_OPTIMAL,
+            VK_IMAGE_USAGE_COLOR_ATTACHMENT_BIT | VK_IMAGE_USAGE_TRANSFER_DST_BIT | VK_IMAGE_USAGE_SAMPLED_BIT,
+            &mPluVkContext
+        );
+        TUsePointer<TextureView> imageView = mAppInfo->AppObjectManager->CreateObjectForThread<TextureView>(lock,
+            image.GetRaw(),
+            &mPluVkContext
+        );
+        target.View = imageView;
+        target.Image = image;
+        TransitionImageLayout(*image->GetVulkanImage(), renderTargetFormat, VK_IMAGE_LAYOUT_UNDEFINED, VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL, &mPluVkContext);
+    }
+    if (renderTargetFormatDepth != VK_FORMAT_UNDEFINED) {
+        TOwningPointer<ImageInfo> imageInfo = ImageInfo::CreateEmpty(renderTargetInfo->Width, renderTargetInfo->Height);
+        TUsePointer<TextureImage> image = mAppInfo->AppObjectManager->CreateObjectForThread<TextureImage>(lock,
+            imageInfo,
+            renderTargetFormatDepth,
+            VK_IMAGE_TILING_OPTIMAL,
+            VK_IMAGE_USAGE_DEPTH_STENCIL_ATTACHMENT_BIT,
+            &mPluVkContext
+        );
+        target.DepthImage = image;
+        TUsePointer<TextureView> imageView = mAppInfo->AppObjectManager->CreateObjectForThread<TextureView>(lock,
+            image.GetRaw(),
+            &mPluVkContext,
+            VK_IMAGE_ASPECT_DEPTH_BIT
+        );
+        target.DepthView = imageView;
+    }
+    mRenderTargets.Insert(uuid, target);
     PLU_CORE_INFO("VkAPI Render Target Created!");
     return uuid;
 }
@@ -837,9 +881,25 @@ void Plu::VulkanGraphicsController::RenderView(Plu::RenderView *renderView)
     colorAttachmentBarrier.newLayout = VK_IMAGE_LAYOUT_COLOR_ATTACHMENT_OPTIMAL;
     colorAttachmentBarrier.image = *image->GetVulkanImage();
     colorAttachmentBarrier.subresourceRange = {.aspectMask = VK_IMAGE_ASPECT_COLOR_BIT, .levelCount = 1, .layerCount = 1 };
-    StaticArray<VkImageMemoryBarrier2, 1> outputBarriers{
+
+    DynamicArray<VkImageMemoryBarrier2> outputBarriers{
         colorAttachmentBarrier
     };
+
+    if (targetImpl.DepthImage && targetImpl.DepthView) {
+        VkImageMemoryBarrier2 depthAttachmentBarrier{};
+        depthAttachmentBarrier.sType = VK_STRUCTURE_TYPE_IMAGE_MEMORY_BARRIER_2;
+        depthAttachmentBarrier.srcStageMask = VK_PIPELINE_STAGE_2_LATE_FRAGMENT_TESTS_BIT;
+        depthAttachmentBarrier.srcAccessMask = VK_ACCESS_DEPTH_STENCIL_ATTACHMENT_WRITE_BIT;
+        depthAttachmentBarrier.dstStageMask = VK_PIPELINE_STAGE_2_EARLY_FRAGMENT_TESTS_BIT;
+        depthAttachmentBarrier.dstAccessMask = VK_ACCESS_DEPTH_STENCIL_ATTACHMENT_WRITE_BIT;
+        depthAttachmentBarrier.oldLayout = VK_IMAGE_LAYOUT_UNDEFINED;
+        depthAttachmentBarrier.newLayout = VK_IMAGE_LAYOUT_ATTACHMENT_OPTIMAL;
+        depthAttachmentBarrier.image = *targetImpl.DepthImage->GetVulkanImage();
+        depthAttachmentBarrier.subresourceRange = {.aspectMask = VK_IMAGE_ASPECT_DEPTH_BIT | VK_IMAGE_ASPECT_STENCIL_BIT, .levelCount = 1, .layerCount = 1 };
+        outputBarriers.PushBack(depthAttachmentBarrier);
+    }
+
     VkDependencyInfo barrierDependencyInfo{};
     barrierDependencyInfo.sType = VK_STRUCTURE_TYPE_DEPENDENCY_INFO;
     barrierDependencyInfo.imageMemoryBarrierCount = outputBarriers.Size();
@@ -857,12 +917,27 @@ void Plu::VulkanGraphicsController::RenderView(Plu::RenderView *renderView)
     colorAttachment.storeOp = VK_ATTACHMENT_STORE_OP_STORE;
     colorAttachment.clearValue = clearColor;
 
+    VkRenderingAttachmentInfo depthAttachment{};
+    if (targetImpl.DepthImage && targetImpl.DepthView) {
+        VkClearValue depthClear;
+        depthClear.depthStencil = {.depth = 1.0f, .stencil = 0};
+        depthAttachment.sType = VK_STRUCTURE_TYPE_RENDERING_ATTACHMENT_INFO;
+        depthAttachment.imageView = *targetImpl.DepthView->GetVulkanImageView();
+        depthAttachment.imageLayout = VK_IMAGE_LAYOUT_DEPTH_ATTACHMENT_OPTIMAL;
+        depthAttachment.loadOp = VK_ATTACHMENT_LOAD_OP_CLEAR;
+        depthAttachment.storeOp = VK_ATTACHMENT_STORE_OP_STORE;
+        depthAttachment.clearValue = depthClear;
+    }
+
     VkRenderingInfo renderingInfo{};
     renderingInfo.sType = VK_STRUCTURE_TYPE_RENDERING_INFO;
     renderingInfo.renderArea = {{0, 0}, {image->GetInfo()->GetWidth(),image->GetInfo()->GetHeight()}};
     renderingInfo.layerCount = 1;
     renderingInfo.colorAttachmentCount = 1;
     renderingInfo.pColorAttachments = &colorAttachment;
+    if (targetImpl.DepthImage && targetImpl.DepthView) {
+        renderingInfo.pDepthAttachment = &depthAttachment;
+    }
 
     vkCmdBeginRendering(mCommandBuffers[mCurrentFrame], &renderingInfo);
 
@@ -1047,6 +1122,8 @@ void Plu::VulkanGraphicsController::Init(TUsePointer<SceneRenderer> sceneRendere
         CreateLogicalDeviceAndQueues();
         CreateAllocator();
 
+        FindDepthFormat();
+
         CreateDescriptorPool();
         CreateDescriptorSetLayout();
         AllocateDescriptorSet();
@@ -1159,6 +1236,7 @@ void Plu::VulkanGraphicsController::ResizeRenderTargetImpl(PluUUID uuid, IVec2 s
     }
     view = targetImpl.View;
     image = targetImpl.Image;
+    bool hasDepth = targetImpl.DepthImage && targetImpl.DepthView;
     VkFormat oldFormat = image->GetImageFormat();
     mTargetsToDestroy.PushBack({0, targetImpl});
     mRenderTargets.Remove(uuid);
@@ -1180,7 +1258,28 @@ void Plu::VulkanGraphicsController::ResizeRenderTargetImpl(PluUUID uuid, IVec2 s
     );
     view = mAppInfo->AppObjectManager->GetObjectAsUser<TextureView>(viewH);
     TransitionImageLayout(*image->GetVulkanImage(), oldFormat, VK_IMAGE_LAYOUT_UNDEFINED, VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL, &mPluVkContext);
-    mRenderTargets.Insert(uuid, {image, view, uuid});
+    RenderTargetVkImpl targetNew;
+    targetNew.View = view;
+    targetNew.Image = image;
+    targetNew.Uuid = uuid;
+    if (hasDepth) {
+        TOwningPointer<ImageInfo> imageInfoDepth = ImageInfo::CreateEmpty(size.x, size.y);
+        EngineObjectHandle imageHD = mAppInfo->AppObjectManager->CreateObject<TextureImage>(
+            imageInfoDepth,
+            mPluVkContext.DepthFormat,
+            VK_IMAGE_TILING_OPTIMAL,
+            VK_IMAGE_USAGE_DEPTH_STENCIL_ATTACHMENT_BIT,
+            &mPluVkContext
+        );
+        targetNew.DepthImage = mAppInfo->AppObjectManager->GetObjectAsUser<TextureImage>(imageHD);
+         EngineObjectHandle viewHD = mAppInfo->AppObjectManager->CreateObject<TextureView>(
+            targetNew.DepthImage.GetRaw(),
+            &mPluVkContext,
+            VK_IMAGE_ASPECT_DEPTH_BIT
+        );
+        targetNew.DepthView = mAppInfo->AppObjectManager->GetObjectAsUser<TextureView>(viewHD);
+    }
+    mRenderTargets.Insert(uuid, targetNew);
 }
 
 void Plu::VulkanGraphicsController::DestroyRenderTarget(RenderTargetVkImpl rtVkImpl) {

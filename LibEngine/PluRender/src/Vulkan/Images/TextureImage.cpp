@@ -15,14 +15,6 @@ Plu::TextureImage::TextureImage(TUsePointer<ImageInfo> imageInfo, VkFormat image
     mImageInfo = info;
 
     mImageFormat = imageFormat;
-    TOwningPointer<Buffer<UInt8> > stagingBuffer = CreateOwning<Buffer<UInt8> >(
-        VK_BUFFER_USAGE_TRANSFER_SRC_BIT,
-        VMA_ALLOCATION_CREATE_DEDICATED_MEMORY_BIT | VMA_ALLOCATION_CREATE_HOST_ACCESS_SEQUENTIAL_WRITE_BIT,
-        imageInfo->GetMemorySize(),
-        context
-    );
-
-    stagingBuffer->UploadData(imageInfo->GetPixels());
 
     VkImageCreateInfo imageCreateInfo{};
     imageCreateInfo.sType = VK_STRUCTURE_TYPE_IMAGE_CREATE_INFO;
@@ -53,9 +45,18 @@ Plu::TextureImage::TextureImage(TUsePointer<ImageInfo> imageInfo, VkFormat image
         return;
     }
 
-    TransitionImageLayout(*GetVulkanImage(), mImageFormat, VK_IMAGE_LAYOUT_UNDEFINED, VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL, mContext);
-    CopyBufferToImage(stagingBuffer.GetRaw(), this, mContext);
-    TransitionImageLayout(*GetVulkanImage(), mImageFormat, VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL, VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL, mContext);
+    if (imageInfo->HasPixels()) {
+        TransitionImageLayout(*GetVulkanImage(), mImageFormat, VK_IMAGE_LAYOUT_UNDEFINED, VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL, mContext);
+        TOwningPointer<Buffer<UInt8> > stagingBuffer = CreateOwning<Buffer<UInt8> >(
+            VK_BUFFER_USAGE_TRANSFER_SRC_BIT,
+            VMA_ALLOCATION_CREATE_DEDICATED_MEMORY_BIT | VMA_ALLOCATION_CREATE_HOST_ACCESS_SEQUENTIAL_WRITE_BIT,
+            imageInfo->GetMemorySize(),
+            context
+        );
+        stagingBuffer->UploadData(imageInfo->GetPixels());
+        CopyBufferToImage(stagingBuffer.GetRaw(), this, mContext);
+        TransitionImageLayout(*GetVulkanImage(), mImageFormat, VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL, VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL, mContext);
+    }
 }
 
 Plu::TextureImage::~TextureImage() {

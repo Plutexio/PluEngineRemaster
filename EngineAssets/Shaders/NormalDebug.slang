@@ -31,7 +31,7 @@ VSOut main(VSInput input, int vertexId : SV_VulkanVertexID, uniform PushConstant
 {
     VSOut out;
     out.Pos = mul(frameData.FrameData.ProjectionMatrix, mul(frameData.FrameData.ViewMatrix, mul(frameData.ModelMatrix, float4(input.Pos, 1.0))));
-    out.Normal = input.Normal;
+    out.Normal = normalize(mul((float3x3)frameData.ModelMatrix, input.Normal));
     return out;
 }
 

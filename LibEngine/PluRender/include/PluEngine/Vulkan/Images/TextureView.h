@@ -19,8 +19,8 @@ namespace Plu
         VkImageView mImageView;
         PluVkContext* mContext;
     public:
-        TextureView(TextureImage* textureImage, PluVkContext* context);
-        TextureView(VkImage image, VkFormat format, PluVkContext* context);
+        TextureView(TextureImage* textureImage, PluVkContext* context, VkImageAspectFlags aspectFlags = VK_IMAGE_ASPECT_COLOR_BIT);
+        TextureView(VkImage image, VkFormat format, PluVkContext* context, VkImageAspectFlags aspectFlags = VK_IMAGE_ASPECT_COLOR_BIT);
         ~TextureView();
 
         VkImageView* GetVulkanImageView();

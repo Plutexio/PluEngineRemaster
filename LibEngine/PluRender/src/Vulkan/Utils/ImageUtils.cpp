@@ -5,7 +5,7 @@
 #include "PluEngine/Vulkan/Utils/ImageUtils.h"
 #include "PluEngine/Vulkan/Utils/SingleTimCommands.h"
 
-void Plu::TransitionImageLayout(VkImage image, VkFormat format, VkImageLayout oldLayout, VkImageLayout newLayout, PluVkContext* context) {
+void Plu::TransitionImageLayout(VkImage image, VkFormat format, VkImageLayout oldLayout, VkImageLayout newLayout, PluVkContext* context, bool depth) {
     VkCommandBuffer commandBuffer = BeginSingleTimeCommands(context);
 
     VkImageMemoryBarrier barrier{};
@@ -15,7 +15,7 @@ void Plu::TransitionImageLayout(VkImage image, VkFormat format, VkImageLayout ol
     barrier.srcQueueFamilyIndex = VK_QUEUE_FAMILY_IGNORED;
     barrier.dstQueueFamilyIndex = VK_QUEUE_FAMILY_IGNORED;
     barrier.image = image;
-    barrier.subresourceRange.aspectMask = VK_IMAGE_ASPECT_COLOR_BIT;
+    barrier.subresourceRange.aspectMask = depth ? VK_IMAGE_ASPECT_DEPTH_BIT | VK_IMAGE_ASPECT_STENCIL_BIT : VK_IMAGE_ASPECT_COLOR_BIT;
     barrier.subresourceRange.baseMipLevel = 0;
     barrier.subresourceRange.levelCount = 1;
     barrier.subresourceRange.baseArrayLayer = 0;

@@ -129,6 +129,16 @@ Plu::TOwningPointer<Plu::ImageInfo> Plu::ImageInfo::CreateEmpty(UInt32 width, UI
     image->mPixels = std::move(pixels);
     return image;
 }
+Plu::TOwningPointer<Plu::ImageInfo> Plu::ImageInfo::CreateEmpty(UInt32 width, UInt32 height)
+{
+    TOwningPointer<ImageInfo> image = CreateOwning<ImageInfo>();
+    image->mWidth = width;
+    image->mHeight = height;
+    image->mChannels = 1;
+    image->mContents = {};
+    image->mPixels = {};
+    return image;
+}
 
 DynamicArray<UInt8>* Plu::ImageInfo::GetPixels() {
     return &mPixels;
@@ -139,7 +149,7 @@ const DynamicArray<UInt8>* Plu::ImageInfo::GetPixels() const {
 }
 
 bool Plu::ImageInfo::HasPixels() {
-    return mPixels.IsEmpty();
+    return !mPixels.IsEmpty();
 }
 
 UInt64 Plu::ImageInfo::GetMemorySize() const {

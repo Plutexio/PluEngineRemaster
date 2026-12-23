@@ -63,7 +63,7 @@ void Plu::SceneViewportPanel::OnUpdate(float deltaTime)
 				std::max(1, static_cast<int>(std::lround(imageSize.y * framebufferScale.y))));
 			if (mRenderTargetID == 0) {
 				RenderTargetInfo targetInfo{};
-				targetInfo.Type = RenderTargetType::COLOR3;
+				targetInfo.Type = RenderTargetType::COLOR3D;
 				targetInfo.Width = targetSize.x;
 				targetInfo.Height = targetSize.y;
 				mRenderTargetID = gApplicationInfo->AppGraphicsApiController->CreateRenderTarget(&targetInfo);

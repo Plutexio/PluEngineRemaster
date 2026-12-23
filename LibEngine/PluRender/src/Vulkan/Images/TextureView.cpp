@@ -6,8 +6,8 @@
 
 #include "PluBase/Log.h"
 
-Plu::TextureView::TextureView(TextureImage *textureImage, PluVkContext* context) : TextureView(*textureImage->GetVulkanImage(), textureImage->GetImageFormat(), context) {}
-Plu::TextureView::TextureView(VkImage image, VkFormat format, PluVkContext* context) {
+Plu::TextureView::TextureView(TextureImage *textureImage, PluVkContext* context, VkImageAspectFlags aspectFlags) : TextureView(*textureImage->GetVulkanImage(), textureImage->GetImageFormat(), context, aspectFlags) {}
+Plu::TextureView::TextureView(VkImage image, VkFormat format, PluVkContext* context, VkImageAspectFlags aspectFlags) {
     mContext = context;
 
     if (!image) {
@@ -20,7 +20,7 @@ Plu::TextureView::TextureView(VkImage image, VkFormat format, PluVkContext* cont
     viewCreateInfo.viewType = VK_IMAGE_VIEW_TYPE_2D;
     viewCreateInfo.image = image;
     viewCreateInfo.format = format;
-    viewCreateInfo.subresourceRange.aspectMask = VK_IMAGE_ASPECT_COLOR_BIT;
+    viewCreateInfo.subresourceRange.aspectMask = aspectFlags;
     viewCreateInfo.subresourceRange.baseMipLevel = 0;
     viewCreateInfo.subresourceRange.levelCount = 1;
     viewCreateInfo.subresourceRange.baseArrayLayer = 0;

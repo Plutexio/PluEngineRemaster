@@ -44,6 +44,10 @@ namespace Plu
     {
         TUsePointer<TextureImage> Image;
         TUsePointer<TextureView> View;
+
+        TUsePointer<TextureImage> DepthImage;
+        TUsePointer<TextureView> DepthView;
+
         PluUUID Uuid;
     };
 
@@ -116,6 +120,8 @@ namespace Plu
         void CreateCommandPool();
         void AllocateCommandBuffers();
         void CreateFences();
+
+        void FindDepthFormat();
 
         //Internals
         void RenderWindow(UInt32 window, UInt32 imageIdx);

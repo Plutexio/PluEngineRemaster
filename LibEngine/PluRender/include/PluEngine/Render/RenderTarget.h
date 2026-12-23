@@ -13,9 +13,10 @@ namespace Plu
     PLU_ENUM(PyNamespace=Plu)
     enum class RenderTargetType
     {
-        COLOR1,
-        COLOR3,
-        DEPTH
+        COLOR1, //Color 1 (R)
+        COLOR3, //Color 3 (R,G,B)
+        COLOR3D, //Color 3 + Depth
+        DEPTH // <-- This is depth :)
     };
 
     PLU_STRUCT()
