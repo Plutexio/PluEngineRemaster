@@ -359,6 +359,7 @@ void Plu::VulkanGraphicsController::CreateLogicalDeviceAndQueues() {
     enabledVk12Features.descriptorBindingVariableDescriptorCount = true;
     enabledVk12Features.runtimeDescriptorArray = true;
     enabledVk12Features.bufferDeviceAddress = true;
+    enabledVk12Features.scalarBlockLayout = true;
 
     VkPhysicalDeviceVulkan13Features enabledVk13Features = {};
     enabledVk13Features.sType = VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_VULKAN_1_3_FEATURES;
@@ -960,6 +961,9 @@ void Plu::VulkanGraphicsController::RenderView(Plu::RenderView *renderView)
     frameData.ViewMatrix = renderView->View.View;
     frameData.Time = 0;
     frameData.TimeF = 0.0f;
+    frameData.HasDirLight = renderView->DirLightPresent;
+    frameData.DirLightDirection = renderView->DirLightDirection;
+    frameData.DirLightColor = renderView->DirLightColor;
     TUsePointer<PushConstantsBuffer<ShaderFrameData>> viewDataBuffer = AcquireViewDataBuffer();
     viewDataBuffer->CopyToBuffer(&frameData);
     TUsePointer<GraphicsPipeline> lastPipeline;

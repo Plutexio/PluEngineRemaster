@@ -11,6 +11,8 @@
 // Spelled out rather than left to the engine PCH: targets without it (PluRuntime) include this too.
 #include <nlohmann/json.hpp>
 
+#include "PluEngine/Core/JsonStrings.h"
+
 typedef nlohmann::json JSON;
 
 #endif //PLUENGINE_PLUTYPES_H

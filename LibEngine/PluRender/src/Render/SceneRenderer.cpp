@@ -10,14 +10,15 @@
 #include "PluEngine/Core/Objects/EngineObjectManager.h"
 #include "PluEngine/Gameplay/GameClient.h"
 #include "PluEngine/Gameplay/GameLocalPlayer.h"
+#include "PluEngine/Gameplay/Objects/Lights/DirectionalLight.h"
 #include "PluEngine/Gameplay/Scenes/SceneManager.h"
 #include "PluEngine/Gameplay/Scenes/SceneWorld.h"
 #include "PluEngine/Platform/Window.h"
-#include "PluEngine/Render/GraphicsAPIController.h"
-#include "PluEngine/Render/RenderStructs.h"
 #include "PluEngine/Render/Components/InstancedStaticMeshComponent.h"
 #include "PluEngine/Render/Components/SkeletalMeshComponent.h"
 #include "PluEngine/Render/Components/StaticMeshComponent.h"
+#include "PluEngine/Render/GraphicsAPIController.h"
+#include "PluEngine/Render/RenderStructs.h"
 #include "PluEngine/Render/Shaders/ShaderManager.h"
 
 void Plu::SceneRenderer::SubscribeSceneEvents(TUsePointer<SceneWorld> world)
@@ -147,6 +148,12 @@ void Plu::SceneRenderer::RenderScene(TUsePointer<SceneWorld> world, DynamicArray
             renderItem.InstanceCount = 1;
             renderView->OpaqueItems.PushBack(renderItem);
         }
+    }
+    TUsePointer<DirectionalLight> dirLight = world->GetSceneDirectionalLight();
+    renderView->DirLightPresent = dirLight.IsValid();
+    if (dirLight) {
+        renderView->DirLightDirection = dirLight->GetObjectForwardVector();
+        renderView->DirLightColor = dirLight->GetLightColor() * dirLight->GetLightIntensity();
     }
 
     for (std::pair<UInt64, CameraView> view: *views) {

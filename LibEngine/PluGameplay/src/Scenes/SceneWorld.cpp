@@ -423,8 +423,12 @@ namespace Plu
 		}
 		return mGameObjectsPerClassCache[gameObjectClass.GetRawType()->TypeName];
 	}
+    TUsePointer<DirectionalLight> SceneWorld::GetSceneDirectionalLight()
+	{
+	    return mDirectionalLight;
+	}
 
-	void SceneWorld::JoinPlayerLocally(UInt16 playerID)
+    void SceneWorld::JoinPlayerLocally(UInt16 playerID)
 	{
 		PLU_CORE_ASSERT(mGameMode, "No game mode!");
 		TUsePointer<Controller> controller = SpawnGameObject(mGameMode->ControllerClass ? mGameMode->ControllerClass : TClassPointer<Controller>(Controller::GetStaticClass()));

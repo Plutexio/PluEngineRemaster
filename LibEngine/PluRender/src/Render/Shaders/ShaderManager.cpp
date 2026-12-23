@@ -4,6 +4,8 @@
 
 #include "PluEngine/Render/Shaders/ShaderManager.h"
 
+#include <mutex>
+
 #include "PluBase/ThreadAffinity.h"
 #include "PluEngine/AssetCore/EngineAssetManager.h"
 #include "PluEngine/AssetTypes/Material/Material.h"
@@ -27,6 +29,22 @@ thread_local DynamicArray<slang::TargetDesc> gSlangTargets;
 thread_local DynamicArray<slang::CompilerOptionEntry> gSlangCompilerOptions;
 thread_local Slang::ComPtr<slang::ISession> gSlangSession;
 
+static std::mutex gShaderTimestampsMutex;
+
+static std::optional<JSON> LoadShaderTimestamps(const Plu::PathW& timestampsPath)
+{
+    std::lock_guard lock(gShaderTimestampsMutex);
+    return Plu::DiskManager::LoadJson(timestampsPath);
+}
+
+static void UpdateShaderTimestamps(const Plu::PathW& timestampsPath, const JSON& shaderEntries)
+{
+    std::lock_guard lock(gShaderTimestampsMutex);
+    JSON timestamps = Plu::DiskManager::LoadJson(timestampsPath).value_or(JSON::object());
+    timestamps.update(shaderEntries);
+    Plu::DiskManager::SaveJson(timestampsPath.ToString(), timestamps);
+}
+
 void InitWorkerThread()
 {
     slang::createGlobalSession(gSlangGlobalSession.writeRef());
@@ -41,12 +59,22 @@ void InitWorkerThread()
             .intValue0 = 1
         }
     });
+}
+
+void CreateNewSession()
+{
+    gSlangSession = nullptr;
+
     slang::SessionDesc sessionDesc{};
     sessionDesc.targets = gSlangTargets.Data();
     sessionDesc.targetCount = gSlangTargets.Size();
     sessionDesc.defaultMatrixLayoutMode = SLANG_MATRIX_LAYOUT_COLUMN_MAJOR;
     sessionDesc.compilerOptionEntries = gSlangCompilerOptions.Data();
     sessionDesc.compilerOptionEntryCount = gSlangCompilerOptions.Size();
+    sessionDesc.searchPathCount = 1;
+    const Plu::String shadersDir = Plu::GetEngineResourcesDir().Append(L"EngineAssets/Shaders").ToString().ToNarrow();
+    DynamicArray<const char*> paths = { shadersDir.CStr() };
+    sessionDesc.searchPaths = paths.Data();
 
     gSlangGlobalSession->createSession(sessionDesc, gSlangSession.writeRef());
 }
@@ -72,6 +100,22 @@ void Plu::ShaderManager::LoadParameters(PluUUID shaderUuid, Path parametersPath)
     mPendingParameterLoads.PushBack(std::move(load));
 }
 
+bool Plu::ShaderManager::IsShaderCached(const Path& slangPath, const PathW& parametersPath, const Path &binaryPath,
+                                        std::optional<JSON> jsonCacheInfo)
+{
+    if (!jsonCacheInfo.has_value()) return false;
+    if (jsonCacheInfo.value()[slangPath.GetStem().CStr()] != GetFileEditTime(slangPath)) return false;
+    if (!FileExists(binaryPath)) return false;
+    if (!FileExists(parametersPath)) return false;
+    for (auto entry : jsonCacheInfo.value()[(slangPath.GetStem() + "Deps").CStr()]) {
+        Path depPath = entry[0].get<Path>();
+        UInt64 editTime = entry[1].get<UInt64>();
+        if (!FileExists(depPath)) return false;
+        if (editTime != GetFileEditTime(depPath)) return false;
+    }
+    return true;
+}
+
 Plu::Path Plu::ShaderManager::CompileShaderOnWorker(Path slangPath, ApplicationInfo* appInfo)
 {
     if (!appInfo->AppGraphicsApiController) {
@@ -81,6 +125,7 @@ Plu::Path Plu::ShaderManager::CompileShaderOnWorker(Path slangPath, ApplicationI
 
     PLU_CORE_TRACE("Compiling shader at {}", slangPath.ToString());
     if (!gSlangGlobalSession.get()) InitWorkerThread();
+    CreateNewSession();
 
     PathW timestampsPath = ShaderCacheAdapter::GetInstance()->RequestPathForCache().ToString().ToWide();
     timestampsPath.Append(StringW::Format(L"Shader{0}Cache", appInfo->AppGraphicsApiController->APIShaderLangName().ToWide()));
@@ -93,11 +138,10 @@ Plu::Path Plu::ShaderManager::CompileShaderOnWorker(Path slangPath, ApplicationI
     paramsPath /= L"ShaderParameters";
     paramsPath /= StringW::Format(L"{0}.json", slangPath.GetStem().ToWide());
 
-    std::optional<JSON> shaderTimestamps = DiskManager::LoadJson(timestampsPath);
+    std::optional<JSON> shaderTimestamps = LoadShaderTimestamps(timestampsPath);
     if (shaderTimestamps.has_value()) {
         std::optional<JSON> cachedParams = FileExists(paramsPath) ? DiskManager::LoadJson(paramsPath) : std::nullopt;
-        const bool paramsCacheCurrent = cachedParams.has_value() && IsShaderParametersCacheCurrent(cachedParams.value());
-        if (shaderTimestamps.value()[slangPath.GetStem().CStr()] == GetFileEditTime(slangPath) && FileExists(cachePath) && paramsCacheCurrent) {
+        if (IsShaderCached(slangPath, paramsPath, cachePath, shaderTimestamps) && IsShaderParametersCacheCurrent(cachedParams)) {
             PLU_CORE_INFO("Shader already in cache. Skipping compilation");
             return cachePath;
         }
@@ -181,15 +225,24 @@ Plu::Path Plu::ShaderManager::CompileShaderOnWorker(Path slangPath, ApplicationI
     writer.CloseFile();
 
     JSON newTimestamps;
-    if (shaderTimestamps.has_value()) newTimestamps = shaderTimestamps.value();
     newTimestamps[slangPath.GetStem().CStr()] = Plu::GetFileEditTime(slangPath);
-    DiskManager::SaveJson(timestampsPath.ToString(), newTimestamps);
+
+    newTimestamps[(slangPath.GetStem() + "Deps").CStr()] = JSON::array();
+    int dependencyCount = shaderModule->getDependencyFileCount();
+    for (int i = 0; i < dependencyCount; i++) {
+        Path dependencyPath = shaderModule->getDependencyFilePath(i);
+        if (!FileExists(dependencyPath)) continue;
+        if (dependencyPath == slangPath) continue;
+        newTimestamps[(slangPath.GetStem() + "Deps").CStr()].push_back({dependencyPath, GetFileEditTime(dependencyPath)});
+    }
 
     JSON paramsJson;
     paramsJson["Version"] = kShaderParametersCacheVersion;
     paramsJson["BufferSize"] = parametersBufferSize;
     paramsJson["Parameters"] = TypeSerializer<DynamicArray<ShaderParameter>>::Serialize(&parameters);
     DiskManager::SaveJson(paramsPath.ToString(), paramsJson);
+
+    UpdateShaderTimestamps(timestampsPath, newTimestamps);
 
     PLU_CORE_INFO("Shader Compiled and saved to {}", cachePath.ToNativeString());
     return cachePath;

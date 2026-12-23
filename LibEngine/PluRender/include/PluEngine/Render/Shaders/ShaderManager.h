@@ -44,6 +44,7 @@ namespace Plu
 
         void LoadParameters(PluUUID shaderUuid, Path parametersPath);
         Path CompileShaderOnWorker(Path slangPath, ApplicationInfo* appInfo);
+        static bool IsShaderCached(const Path& slangPath, const PathW& parametersPath, const Path &binaryPath, std::optional<JSON> jsonCacheInfo);
         void CompileShader(TUsePointer<Shader> shader, PluUUIDType uuid, SpecialShader specialType);
     public:
         ShaderManager();

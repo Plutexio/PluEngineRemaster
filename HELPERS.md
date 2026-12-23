@@ -1401,6 +1401,14 @@ Gotowe specjalizacje (działają out-of-the-box dla pól `PLU_PROPERTY`):
 
 Dla nowego typu, który ma być serializowalny/edytowalny, dopisz specjalizację `TypeSerializer<TwójTyp>`.
 
+**Strings and paths directly in `JSON`** — `PluEngine/Core/JsonStrings.h` (included by `PluTypes.h`): `nlohmann::adl_serializer` specializations for `String`, `StringW`, `Path` and `PathW`, so no `CStr()` / `get<std::string>().c_str()` is needed. All four are stored as UTF-8 JSON strings; reading a non-string throws `JSON::type_error`.
+
+```cpp
+json["name"] = name;                             // String, StringW, Path or PathW
+String name = json["name"].get<String>();
+PathW path = json.value("path", PathW());        // default when the key is missing
+```
+
 **Pomocnicze (free / static, `PLU_API`):**
 
 | Funkcja | Opis |

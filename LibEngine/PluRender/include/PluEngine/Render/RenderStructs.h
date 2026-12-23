@@ -38,6 +38,10 @@ namespace Plu
 
         VisualizeMode Visualize;
 
+        Bool DirLightPresent = false;
+        Vec3 DirLightDirection;
+        Vec3 DirLightColor;
+
         DynamicArray<Matrix4> Instances;
         DynamicArray<RenderItem> OpaqueItems;
     };
