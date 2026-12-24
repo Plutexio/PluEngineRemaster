@@ -867,6 +867,20 @@ ImTextureID Plu::VulkanGraphicsController::GetImGuiTexture(PluUUIDType renderTar
     mRenderTargets.Find(renderTarget, impl);
     return mImGuiRendererBackend->CreateTextureForImGui(*impl.View->GetVulkanImageView());
 }
+DynamicArray<Plu::RenderTargetUIInfo> Plu::VulkanGraphicsController::GetRenderTargetsInfo()
+{
+    DynamicArray<RenderTargetUIInfo> infos;
+    mRenderTargets.ForEach([&infos](PluUUIDType uuid, RenderTargetVkImpl impl) {
+        bool hasDepth = impl.DepthImage && impl.DepthView;
+        bool hasColor = impl.Image && impl.View;
+        RenderTargetUIInfo info;
+        info.HasColor = hasColor;
+        info.HasDepth = hasDepth;
+        info.UUID = uuid;
+        infos.PushBack(info);
+    });
+    return infos;
+}
 
 bool Plu::VulkanGraphicsController::IsMeshLoaded(TUsePointer<StaticMesh> staticMesh)
 {

@@ -8,14 +8,15 @@
 #include <algorithm>
 #include <iterator>
 
-#include "imgui.h"
 #include "Panels/EditorPanelManager.h"
-#include "TextureViewerPanel.h"
 #include "PluEngine/Application.h"
 #include "PluEngine/AssetCore/AssetDescriptor.h"
 #include "PluEngine/AssetCore/EngineAssetManager.h"
 #include "PluEngine/PluUtils.h"
+#include "PluEngine/Render/GraphicsAPIController.h"
+#include "TextureViewerPanel.h"
 #include "UI/IconsFontAwesome7.h"
+#include "imgui.h"
 
 Plu::String Plu::RenderGpuStatsPanel::GetPanelName()
 {
@@ -26,7 +27,6 @@ void Plu::RenderGpuStatsPanel::OnUpdate(float deltaTime)
 {
 	if (BeginPanel()) {
 		DrawVulkanValidationSection();
-	    ImGui::Separator();
 	    DrawRenderTargetsSection();
 	}
 	EndPanel();
@@ -48,7 +48,11 @@ void Plu::RenderGpuStatsPanel::DrawVulkanValidationSection()
 }
 void Plu::RenderGpuStatsPanel::DrawRenderTargetsSection()
 {
-    //TODO
+    ImGui::SeparatorText("Render Targets");
+    DynamicArray<RenderTargetUIInfo> targets = mApplicationInfo->AppGraphicsApiController->GetRenderTargetsInfo();
+    for (const auto& info : targets) {
+        ImGui::Text("UUID %s - Depth %s, Color %s", info.UUID.toString().CStr(), info.HasDepth ? "Yes" : "No", info.HasColor ? "Yes" : "No");
+    }
 }
 
 void Plu::RenderGpuStatsPanel::OnHide()

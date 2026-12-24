@@ -169,6 +169,7 @@ namespace Plu
         void ResizeRenderTarget(PluUUID renderTargetUUID, int w, int h) override;
         void ReleaseRenderTarget(PluUUID renderTargetUUID) override;
         ImTextureID GetImGuiTexture(PluUUIDType renderTarget) override;
+        DynamicArray<RenderTargetUIInfo> GetRenderTargetsInfo() override;
 
         bool IsMeshLoaded(TUsePointer<StaticMesh> staticMesh) override;
         bool IsMeshLoaded(TUsePointer<SkeletalMesh> skeletalMesh) override;

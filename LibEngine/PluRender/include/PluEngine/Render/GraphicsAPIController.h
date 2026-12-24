@@ -42,6 +42,13 @@ namespace Plu
         Normal
     };
 
+    struct RenderTargetUIInfo
+    {
+        PluUUID UUID;
+        Bool HasColor;
+        Bool HasDepth;
+    };
+
     PLU_CLASS(Abstract)
     class PLURENDER_API GraphicsApiController : public EngineObject
     {
@@ -69,6 +76,7 @@ namespace Plu
         virtual ImTextureID GetImGuiTexture(PluUUIDType renderTarget) = 0;
         virtual bool IsMeshLoaded(TUsePointer<StaticMesh> staticMesh) = 0;
         virtual bool IsMeshLoaded(TUsePointer<SkeletalMesh> skeletalMesh) = 0;
+        virtual DynamicArray<RenderTargetUIInfo> GetRenderTargetsInfo() = 0;
 
         virtual void RenderView(RenderView* renderView) = 0;
 
