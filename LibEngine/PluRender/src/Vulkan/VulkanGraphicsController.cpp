@@ -634,7 +634,8 @@ void Plu::VulkanGraphicsController::FindDepthFormat()
         VkFormatProperties2 formatProps = {};
         formatProps.sType = VK_STRUCTURE_TYPE_FORMAT_PROPERTIES_2;
         vkGetPhysicalDeviceFormatProperties2(mPluVkContext.PhysicalDevice, format, &formatProps);
-        if (formatProps.formatProperties.optimalTilingFeatures & VK_FORMAT_FEATURE_DEPTH_STENCIL_ATTACHMENT_BIT) {
+        constexpr VkFormatFeatureFlags requiredFeatures = VK_FORMAT_FEATURE_DEPTH_STENCIL_ATTACHMENT_BIT | VK_FORMAT_FEATURE_SAMPLED_IMAGE_BIT;
+        if ((formatProps.formatProperties.optimalTilingFeatures & requiredFeatures) == requiredFeatures) {
             mPluVkContext.DepthFormat = format;
             return;
         }
@@ -681,6 +682,26 @@ Plu::String Plu::VulkanGraphicsController::APIShaderLangName()
     return "SpirV";
 }
 
+Plu::DynamicArray<Plu::GraphicsPipelineState> Plu::VulkanGraphicsController::GetPipelineVariants(TUsePointer<VulkanShader> shader) const
+{
+    return {
+        {shader, VK_FORMAT_B8G8R8A8_UNORM, mPluVkContext.DepthFormat},
+        {shader, VK_FORMAT_B8G8R8A8_UNORM, VK_FORMAT_UNDEFINED},
+        {shader, VK_FORMAT_R8_UNORM, VK_FORMAT_UNDEFINED},
+        {shader, VK_FORMAT_UNDEFINED, mPluVkContext.DepthFormat}
+    };
+}
+
+Plu::TUsePointer<Plu::GraphicsPipeline> Plu::VulkanGraphicsController::FindPipeline(PluUUIDType shaderUuid, VkFormat colorFormat, VkFormat depthFormat) const
+{
+    GraphicsPipelineState state;
+    state.Shader = mShaders.FindOr(shaderUuid, nullptr);
+    if (!state.Shader) return nullptr;
+    state.ColorFormat = colorFormat;
+    state.DepthFormat = depthFormat;
+    return mGraphicsPipelines.FindOr(state, nullptr);
+}
+
 void Plu::VulkanGraphicsController::NewShader(TUsePointer<Shader> shader, TUsePointer<ShaderInfo> shaderInfo)
 {
     PLU_PROFILE_SCOPE("VulkanGraphicsController::NewShader");
@@ -694,21 +715,16 @@ void Plu::VulkanGraphicsController::NewShader(TUsePointer<Shader> shader, TUsePo
 
     TUsePointer<APIShader> newApiShader = mAppInfo->AppObjectManager->CreateObjectForThread<VulkanShader>(lock);
     if (newApiShader->CreateShader(shader, &mPluVkContext)) {
-        GraphicsPipelineState state;
-        state.Shader = newApiShader;
-        TUsePointer<GraphicsPipeline> pipeline = mAppInfo->AppObjectManager->CreateObjectForThread<GraphicsPipeline>(lock);
-        pipeline->Init(&state, &mPluVkContext);
-        mGraphicsPipelines.InsertOrAssign(state, pipeline);
+        for (GraphicsPipelineState& state : GetPipelineVariants(newApiShader)) {
+            TUsePointer<GraphicsPipeline> pipeline = mAppInfo->AppObjectManager->CreateObjectForThread<GraphicsPipeline>(lock);
+            pipeline->Init(&state, &mPluVkContext);
+            mGraphicsPipelines.InsertOrAssign(state, pipeline);
+        }
         mShaders.InsertOrAssign(shaderInfo->Uuid, newApiShader);
 
         if (previousShader) {
-            GraphicsPipelineState previousState;
-            previousState.Shader = previousShader;
             ShaderToDestroy toDestroy;
             toDestroy.Shader = previousShader;
-            toDestroy.Pipeline = mGraphicsPipelines.FindOr(previousState, nullptr);
-            toDestroy.ReplacementPipeline = pipeline;
-            mGraphicsPipelines.Remove(previousState);
             mShadersToDestroy.PushBack(toDestroy);
         }
     } else {
@@ -719,21 +735,16 @@ void Plu::VulkanGraphicsController::NewShader(TUsePointer<Shader> shader, TUsePo
 void Plu::VulkanGraphicsController::LoadSpecialShader(TUsePointer<Shader> shader, TUsePointer<ShaderInfo> shaderInfo,
                                                       SpecialShader type)
 {
-    mGraphicsPipelines.ForEach(
-            [this, shader, type, shaderInfo](const GraphicsPipelineState& state, const TUsePointer<GraphicsPipeline>& pipeline) {
-        if (state.Shader == mShaders.FindOr(shaderInfo->Uuid, nullptr)) {
-            switch (type) {
-                case SpecialShader::NothingSpecial:
-                    break;
-                case SpecialShader::Invalid:
-                    mPurplePipeline = pipeline;
-                    break;
-                case SpecialShader::Normal:
-                    mNormalDebugPipeline = pipeline;
-                    break;
-            }
-        }
-    });
+    switch (type) {
+        case SpecialShader::NothingSpecial:
+            break;
+        case SpecialShader::Invalid:
+            mPurpleShaderUuid.store(shaderInfo->Uuid);
+            break;
+        case SpecialShader::Normal:
+            mNormalDebugShaderUuid.store(shaderInfo->Uuid);
+            break;
+    }
 }
 
 void Plu::VulkanGraphicsController::LoadMesh(TUsePointer<StaticMesh> staticMesh)
@@ -813,7 +824,7 @@ Plu::PluUUID Plu::VulkanGraphicsController::CreateRenderTarget(
             imageInfo,
             renderTargetFormatDepth,
             VK_IMAGE_TILING_OPTIMAL,
-            VK_IMAGE_USAGE_DEPTH_STENCIL_ATTACHMENT_BIT,
+            VK_IMAGE_USAGE_DEPTH_STENCIL_ATTACHMENT_BIT | VK_IMAGE_USAGE_SAMPLED_BIT,
             &mPluVkContext
         );
         target.DepthImage = image;
@@ -877,20 +888,30 @@ void Plu::VulkanGraphicsController::RenderView(Plu::RenderView *renderView)
     TUsePointer<TextureView> view;
     RenderTargetVkImpl targetImpl;
     mRenderTargets.Find(renderView->TargetID, targetImpl);
-    image = targetImpl.Image;
-    view = targetImpl.View;
+
+    TUsePointer<TextureImage> colorImage = targetImpl.Image;
+    TUsePointer<TextureView> colorView = targetImpl.View;
 
     TUsePointer<TextureImage> depthImage = targetImpl.DepthImage;
     TUsePointer<TextureView> depthView = targetImpl.DepthView;
 
-    bool hasColor = image && view;
+    bool hasColor = colorImage && colorView;
     bool hasDepth = depthImage && depthView;
 
-    if ((!hasColor && !hasDepth ) || (*image->GetVulkanImage() == nullptr && *depthImage->GetVulkanImage() == nullptr)) {
+    if ((!hasColor && !hasDepth )) {
         PLU_CORE_ERROR("Invalid Image for Rendering!");
         PLU_DEBUGBREAK();
         return;
     }
+
+    if (hasColor) {
+        image = colorImage;
+        view = colorView;
+    } else if (hasDepth) {
+        image = depthImage;
+        view = depthView;
+    }
+
     renderView->View.CalculateProjectionMatrix({image->GetInfo()->GetWidth(), image->GetInfo()->GetHeight()});
     renderView->View.Projection[1][1] *= -1;
 
@@ -949,7 +970,7 @@ void Plu::VulkanGraphicsController::RenderView(Plu::RenderView *renderView)
         depthClear.depthStencil = {.depth = 1.0f, .stencil = 0};
         depthAttachment.sType = VK_STRUCTURE_TYPE_RENDERING_ATTACHMENT_INFO;
         depthAttachment.imageView = *targetImpl.DepthView->GetVulkanImageView();
-        depthAttachment.imageLayout = VK_IMAGE_LAYOUT_DEPTH_ATTACHMENT_OPTIMAL;
+        depthAttachment.imageLayout = VK_IMAGE_LAYOUT_ATTACHMENT_OPTIMAL;
         depthAttachment.loadOp = VK_ATTACHMENT_LOAD_OP_CLEAR;
         depthAttachment.storeOp = VK_ATTACHMENT_STORE_OP_STORE;
         depthAttachment.clearValue = depthClear;
@@ -996,7 +1017,10 @@ void Plu::VulkanGraphicsController::RenderView(Plu::RenderView *renderView)
     TUsePointer<PushConstantsBuffer<ShaderFrameData>> viewDataBuffer = AcquireViewDataBuffer();
     viewDataBuffer->CopyToBuffer(&frameData);
     TUsePointer<GraphicsPipeline> lastPipeline;
-    GraphicsPipelineState state{};
+    const VkFormat colorFormat = hasColor ? colorImage->GetImageFormat() : VK_FORMAT_UNDEFINED;
+    const VkFormat depthFormat = hasDepth ? depthImage->GetImageFormat() : VK_FORMAT_UNDEFINED;
+    const TUsePointer<GraphicsPipeline> purplePipeline = FindPipeline(mPurpleShaderUuid.load(), colorFormat, depthFormat);
+    const TUsePointer<GraphicsPipeline> normalDebugPipeline = FindPipeline(mNormalDebugShaderUuid.load(), colorFormat, depthFormat);
 
     for (UInt64 i = 0; i < renderView->OpaqueItems.Size(); i++) {
         RenderItem* opaqueItem = &renderView->OpaqueItems[i];
@@ -1013,15 +1037,17 @@ void Plu::VulkanGraphicsController::RenderView(Plu::RenderView *renderView)
         TUsePointer<GraphicsPipeline> pipelineToUse;
         if (renderView->Visualize == VisualizeMode::NOTHING) {
             const bool canUseMaterialShader = hasMaterialShader && material->MaterialShader->ParametersLoaded;
-            state.Shader = canUseMaterialShader ? mShaders.FindOr(shaderUuid, nullptr) : nullptr;
-            if (state.Shader) {
-                pipelineToUse = mGraphicsPipelines.FindOr(state, nullptr);
-            }
-            if (!pipelineToUse) {
-                pipelineToUse = mPurplePipeline;
+            if (canUseMaterialShader) {
+                pipelineToUse = FindPipeline(shaderUuid, colorFormat, depthFormat);
             }
         } else if (renderView->Visualize == VisualizeMode::NORMALS) {
-            pipelineToUse = mNormalDebugPipeline;
+            pipelineToUse = normalDebugPipeline;
+        }
+        if (!pipelineToUse) {
+            pipelineToUse = purplePipeline;
+        }
+        if (!pipelineToUse) {
+            continue;
         }
 
         if (!lastPipeline || lastPipeline != pipelineToUse) {
@@ -1078,8 +1104,9 @@ void Plu::VulkanGraphicsController::RenderView(Plu::RenderView *renderView)
 
     vkCmdEndRendering(mCommandBuffers[mCurrentFrame]);
 
-    VkImageMemoryBarrier2 barrierPresent{};
+    DynamicArray<VkImageMemoryBarrier2> sampledBarriers{};
     if (hasColor) {
+        VkImageMemoryBarrier2 barrierPresent{};
         barrierPresent.sType = VK_STRUCTURE_TYPE_IMAGE_MEMORY_BARRIER_2;
         barrierPresent.srcStageMask = VK_PIPELINE_STAGE_2_COLOR_ATTACHMENT_OUTPUT_BIT;
         barrierPresent.srcAccessMask = VK_ACCESS_2_COLOR_ATTACHMENT_WRITE_BIT;
@@ -1089,12 +1116,27 @@ void Plu::VulkanGraphicsController::RenderView(Plu::RenderView *renderView)
         barrierPresent.newLayout = VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL;
         barrierPresent.image = *image->GetVulkanImage();
         barrierPresent.subresourceRange = {.aspectMask = VK_IMAGE_ASPECT_COLOR_BIT, .levelCount = 1, .layerCount = 1 };
+        sampledBarriers.PushBack(barrierPresent);
+    }
+
+    if (hasDepth) {
+        VkImageMemoryBarrier2 depthSampledBarrier{};
+        depthSampledBarrier.sType = VK_STRUCTURE_TYPE_IMAGE_MEMORY_BARRIER_2;
+        depthSampledBarrier.srcStageMask = VK_PIPELINE_STAGE_2_EARLY_FRAGMENT_TESTS_BIT | VK_PIPELINE_STAGE_2_LATE_FRAGMENT_TESTS_BIT;
+        depthSampledBarrier.srcAccessMask = VK_ACCESS_2_DEPTH_STENCIL_ATTACHMENT_WRITE_BIT;
+        depthSampledBarrier.dstStageMask = VK_PIPELINE_STAGE_2_FRAGMENT_SHADER_BIT;
+        depthSampledBarrier.dstAccessMask = VK_ACCESS_2_SHADER_SAMPLED_READ_BIT;
+        depthSampledBarrier.oldLayout = VK_IMAGE_LAYOUT_ATTACHMENT_OPTIMAL;
+        depthSampledBarrier.newLayout = VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL;
+        depthSampledBarrier.image = *depthImage->GetVulkanImage();
+        depthSampledBarrier.subresourceRange = {.aspectMask = VK_IMAGE_ASPECT_DEPTH_BIT | VK_IMAGE_ASPECT_STENCIL_BIT, .levelCount = 1, .layerCount = 1 };
+        sampledBarriers.PushBack(depthSampledBarrier);
     }
 
     VkDependencyInfo barrierPresentDependencyInfo{};
     barrierPresentDependencyInfo.sType = VK_STRUCTURE_TYPE_DEPENDENCY_INFO;
-    barrierPresentDependencyInfo.imageMemoryBarrierCount = hasColor;
-    barrierPresentDependencyInfo.pImageMemoryBarriers = &barrierPresent;
+    barrierPresentDependencyInfo.imageMemoryBarrierCount = sampledBarriers.Size();
+    barrierPresentDependencyInfo.pImageMemoryBarriers = sampledBarriers.Data();
     vkCmdPipelineBarrier2(mCommandBuffers[mCurrentFrame], &barrierPresentDependencyInfo);
 }
 
@@ -1304,7 +1346,7 @@ void Plu::VulkanGraphicsController::ResizeRenderTargetImpl(PluUUID uuid, IVec2 s
             imageInfoDepth,
             mPluVkContext.DepthFormat,
             VK_IMAGE_TILING_OPTIMAL,
-            VK_IMAGE_USAGE_DEPTH_STENCIL_ATTACHMENT_BIT,
+            VK_IMAGE_USAGE_DEPTH_STENCIL_ATTACHMENT_BIT | VK_IMAGE_USAGE_SAMPLED_BIT,
             &mPluVkContext
         );
         targetNew.DepthImage = mAppInfo->AppObjectManager->GetObjectAsUser<TextureImage>(imageHD);
@@ -1339,9 +1381,11 @@ void Plu::VulkanGraphicsController::CollectRetiredShaders()
     mShadersToDestroy.Drain(pending);
     ShaderToDestroy retired;
     while (pending.TryPopFront(retired)) {
-        if (retired.Pipeline) {
-            if (mPurplePipeline == retired.Pipeline) mPurplePipeline = retired.ReplacementPipeline;
-            if (mNormalDebugPipeline == retired.Pipeline) mNormalDebugPipeline = retired.ReplacementPipeline;
+        for (const GraphicsPipelineState& state : GetPipelineVariants(retired.Shader)) {
+            TUsePointer<GraphicsPipeline> pipeline = mGraphicsPipelines.FindOr(state, nullptr);
+            if (!pipeline) continue;
+            retired.Pipelines.PushBack(pipeline);
+            mGraphicsPipelines.Remove(state);
         }
         mRetiredShaders.PushBack(retired);
     }
@@ -1349,7 +1393,9 @@ void Plu::VulkanGraphicsController::CollectRetiredShaders()
 
 void Plu::VulkanGraphicsController::DestroyRetiredShader(const ShaderToDestroy& retired)
 {
-    if (retired.Pipeline) mAppInfo->AppObjectManager->DestroyObject(retired.Pipeline->GetObjectHandle());
+    for (const TUsePointer<GraphicsPipeline>& pipeline : retired.Pipelines) {
+        mAppInfo->AppObjectManager->DestroyObject(pipeline->GetObjectHandle());
+    }
     if (retired.Shader) mAppInfo->AppObjectManager->DestroyObject(retired.Shader->GetObjectHandle());
 }
 
@@ -1367,7 +1413,7 @@ void Plu::VulkanGraphicsController::UpdateRetiredShaders()
 
 void Plu::VulkanGraphicsController::OnUpdate(float deltaTime)
 {
-    if (!mPurplePipeline) return;
+    if (!mShaders.Contains(mPurpleShaderUuid.load())) return;
     std::lock_guard guardSwapchain(mSwapchainMutex);
 
     for (int i = 0; i < mTargetsToDestroy.Size(); i++) {

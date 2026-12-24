@@ -5,7 +5,6 @@
 #include "PluEngine/Vulkan/Objects/GraphicsPipeline.h"
 
 #include "PluEngine/AssetTypes/ShaderInfo/ShaderInfo.h"
-#include "PluEngine/Vulkan/VulkanGraphicsController.h"
 #include "PluEngine/Vulkan/VulkanShader.h"
 #include "PluEngine/Vulkan/Buffers/VertexBuffer.h"
 
@@ -20,17 +19,22 @@ void Plu::GraphicsPipeline::Init(GraphicsPipelineState *graphicsPipelineState, P
 {
     mVkContext = vkContext;
 
+    const bool hasColor = graphicsPipelineState->ColorFormat != VK_FORMAT_UNDEFINED;
+    const bool hasDepth = graphicsPipelineState->DepthFormat != VK_FORMAT_UNDEFINED;
+
     DynamicArray<VkPipelineShaderStageCreateInfo> shaderStages;
     shaderStages.PushBack({
         .sType = VK_STRUCTURE_TYPE_PIPELINE_SHADER_STAGE_CREATE_INFO,
         .stage = VK_SHADER_STAGE_VERTEX_BIT,
         .module = *graphicsPipelineState->Shader->GetVulkanShader(), .pName = "main"
     });
-    shaderStages.PushBack({
-        .sType = VK_STRUCTURE_TYPE_PIPELINE_SHADER_STAGE_CREATE_INFO,
-        .stage = VK_SHADER_STAGE_FRAGMENT_BIT,
-        .module = *graphicsPipelineState->Shader->GetVulkanShader(), .pName = "main"
-    });
+    if (hasColor) {
+        shaderStages.PushBack({
+            .sType = VK_STRUCTURE_TYPE_PIPELINE_SHADER_STAGE_CREATE_INFO,
+            .stage = VK_SHADER_STAGE_FRAGMENT_BIT,
+            .module = *graphicsPipelineState->Shader->GetVulkanShader(), .pName = "main"
+        });
+    }
 
     const bool hasShadersToLink = !shaderStages.IsEmpty();
     if (!hasShadersToLink) return;
@@ -86,19 +90,19 @@ void Plu::GraphicsPipeline::Init(GraphicsPipelineState *graphicsPipelineState, P
     VkPipelineColorBlendStateCreateInfo colorBlendingCreateInfo{};
     colorBlendingCreateInfo.sType = VK_STRUCTURE_TYPE_PIPELINE_COLOR_BLEND_STATE_CREATE_INFO;
     colorBlendingCreateInfo.logicOpEnable = VK_FALSE;
-    colorBlendingCreateInfo.attachmentCount = 1;
+    colorBlendingCreateInfo.attachmentCount = hasColor ? 1 : 0;
     colorBlendingCreateInfo.pAttachments = &colorBlendAttachmentState;
 
     VkPipelineRenderingCreateInfo renderingCreateInfo{};
     renderingCreateInfo.sType = VK_STRUCTURE_TYPE_PIPELINE_RENDERING_CREATE_INFO;
-    renderingCreateInfo.colorAttachmentCount = 1;
-    renderingCreateInfo.pColorAttachmentFormats = &VulkanGraphicsController::SwapchainImageFormat;
-    renderingCreateInfo.depthAttachmentFormat = mVkContext->DepthFormat;
+    renderingCreateInfo.colorAttachmentCount = hasColor ? 1 : 0;
+    renderingCreateInfo.pColorAttachmentFormats = hasColor ? &graphicsPipelineState->ColorFormat : nullptr;
+    renderingCreateInfo.depthAttachmentFormat = graphicsPipelineState->DepthFormat;
 
     VkPipelineDepthStencilStateCreateInfo depthStencilState{};
     depthStencilState.sType = VK_STRUCTURE_TYPE_PIPELINE_DEPTH_STENCIL_STATE_CREATE_INFO;
-    depthStencilState.depthTestEnable = VK_TRUE;
-    depthStencilState.depthWriteEnable = VK_TRUE;
+    depthStencilState.depthTestEnable = hasDepth;
+    depthStencilState.depthWriteEnable = hasDepth;
     depthStencilState.depthCompareOp = VK_COMPARE_OP_LESS_OR_EQUAL;
 
     VkGraphicsPipelineCreateInfo pipelineCreateInfo{};

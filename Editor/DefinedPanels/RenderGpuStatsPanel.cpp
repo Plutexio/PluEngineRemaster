@@ -26,6 +26,8 @@ void Plu::RenderGpuStatsPanel::OnUpdate(float deltaTime)
 {
 	if (BeginPanel()) {
 		DrawVulkanValidationSection();
+	    ImGui::Separator();
+	    DrawRenderTargetsSection();
 	}
 	EndPanel();
 }
@@ -43,6 +45,10 @@ void Plu::RenderGpuStatsPanel::DrawVulkanValidationSection()
 			}
 		}
 	}
+}
+void Plu::RenderGpuStatsPanel::DrawRenderTargetsSection()
+{
+    //TODO
 }
 
 void Plu::RenderGpuStatsPanel::OnHide()

@@ -76,8 +76,7 @@ namespace Plu
         {
             Int32 FramesPassed = 0;
             TUsePointer<VulkanShader> Shader;
-            TUsePointer<GraphicsPipeline> Pipeline;
-            TUsePointer<GraphicsPipeline> ReplacementPipeline;
+            DynamicArray<TUsePointer<GraphicsPipeline>> Pipelines;
         };
 
         ConcurrentHashMap<PluUUIDType, TUsePointer<VulkanShader>> mShaders;
@@ -88,8 +87,8 @@ namespace Plu
         std::atomic_bool mCommandBuffersStarted = false;
 
         TUsePointer<VulkanImGuiRendererBackend> mImGuiRendererBackend;
-        TUsePointer<GraphicsPipeline> mPurplePipeline;
-        TUsePointer<GraphicsPipeline> mNormalDebugPipeline;
+        std::atomic<PluUUIDType> mPurpleShaderUuid = 0;
+        std::atomic<PluUUIDType> mNormalDebugShaderUuid = 0;
 
         ConcurrentHashMap<GraphicsPipelineState, TUsePointer<GraphicsPipeline>> mGraphicsPipelines;
 
@@ -107,6 +106,9 @@ namespace Plu
 
         //When any modifications to Shaders happen
         std::mutex mSwapchainMutex;
+
+        DynamicArray<GraphicsPipelineState> GetPipelineVariants(TUsePointer<VulkanShader> shader) const;
+        TUsePointer<GraphicsPipeline> FindPipeline(PluUUIDType shaderUuid, VkFormat colorFormat, VkFormat depthFormat) const;
 
         void CollectRetiredShaders();
         void DestroyRetiredShader(const ShaderToDestroy& retired);

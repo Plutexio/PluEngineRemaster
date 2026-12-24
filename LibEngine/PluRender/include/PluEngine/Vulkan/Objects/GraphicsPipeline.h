@@ -17,6 +17,8 @@ namespace Plu
     struct GraphicsPipelineState
     {
         TUsePointer<VulkanShader> Shader;
+        VkFormat ColorFormat = VK_FORMAT_UNDEFINED;
+        VkFormat DepthFormat = VK_FORMAT_UNDEFINED;
 
         bool operator==(const GraphicsPipelineState& other) const = default;
     };
@@ -26,7 +28,10 @@ namespace Plu
     {
         std::size_t operator()(const GraphicsPipelineState& state) const noexcept
         {
-            return DefaultHash<TUsePointer<VulkanShader>>{}(state.Shader);
+            std::size_t hash = DefaultHash<TUsePointer<VulkanShader>>{}(state.Shader);
+            HashCombine(hash, DefaultHash<UInt32>{}(static_cast<UInt32>(state.ColorFormat)));
+            HashCombine(hash, DefaultHash<UInt32>{}(static_cast<UInt32>(state.DepthFormat)));
+            return hash;
         }
     };
 

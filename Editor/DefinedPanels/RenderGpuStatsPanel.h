@@ -18,6 +18,7 @@ namespace Plu
 		VulkanValidationSettings mValidationSettings;
 
 		void DrawVulkanValidationSection();
+	    void DrawRenderTargetsSection();
 	public:
 		using EditorPanel::EditorPanel;
 
