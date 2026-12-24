@@ -19,6 +19,7 @@
 #include "PluEngine/Render/Components/StaticMeshComponent.h"
 #include "PluEngine/Render/GraphicsAPIController.h"
 #include "PluEngine/Render/RenderStructs.h"
+#include "PluEngine/Render/RenderTarget.h"
 #include "PluEngine/Render/Shaders/ShaderManager.h"
 
 void Plu::SceneRenderer::SubscribeSceneEvents(TUsePointer<SceneWorld> world)
@@ -155,6 +156,29 @@ void Plu::SceneRenderer::RenderScene(TUsePointer<SceneWorld> world, DynamicArray
         renderView->DirLightDirection = dirLight->GetObjectForwardVector();
         renderView->DirLightColor = dirLight->GetLightColor() * dirLight->GetLightIntensity();
     }
+    if (dirLight.IsValid()) {
+        UInt32 idx = mDirLightTargetsThisFrame;
+        mDirLightTargetsThisFrame++;
+        if (mDirLightTargets.Size() < idx + 1) {
+            RenderTargetInfo info{};
+            info.Height = kDirLightViewSize;
+            info.Width = kDirLightViewSize;
+            info.Type = RenderTargetType::DEPTH;
+            PluUUID newTargetUuid = mAppInfo->AppGraphicsApiController->CreateRenderTarget(&info);
+            mDirLightTargets.PushBack(newTargetUuid);
+        }
+        CameraView cameraView;
+        cameraView.Options.CameraPerspective = PerspectiveType::Orthographic;
+        cameraView.Options.OrthoWidth = 200;
+        cameraView.CalculateProjectionMatrix({kDirLightViewSize, kDirLightViewSize});
+        cameraView.View = glm::inverse(
+        glm::translate(Matrix4(1.0f), dirLight->GetObjectLocation()) *
+        glm::mat4_cast(glm::quat(glm::radians(dirLight->GetObjectRotation()))));
+
+        renderView->View = cameraView;
+        renderView->TargetID = mDirLightTargets[idx];
+        mAppInfo->AppGraphicsApiController->RenderView(renderView);
+    }
 
     for (std::pair<UInt64, CameraView> view: *views) {
         renderView->View = view.second;
@@ -162,6 +186,10 @@ void Plu::SceneRenderer::RenderScene(TUsePointer<SceneWorld> world, DynamicArray
         mAppInfo->AppGraphicsApiController->RenderView(renderView);
     }
     delete renderView;
+}
+void Plu::SceneRenderer::EndFrame()
+{
+    mDirLightTargetsThisFrame = 0;
 }
 
 void Plu::SceneRenderer::Shutdown()

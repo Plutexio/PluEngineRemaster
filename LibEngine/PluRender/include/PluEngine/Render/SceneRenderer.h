@@ -4,6 +4,7 @@
 
 #ifndef PLUENGINE_SCENERENDERER_H
 #define PLUENGINE_SCENERENDERER_H
+#include "PluBase/PluUUID.h"
 #include "PluEngine/Core/Objects/EngineObject.h"
 #include "SceneRenderer.generated.h"
 
@@ -14,6 +15,8 @@ namespace Plu
     class StaticMeshComponent;
     class GameObjectComponent;
     class SceneWorld;
+
+    constexpr UInt32 kDirLightViewSize = 2048;
 
     PLU_CLASS()
     class PLURENDER_API SceneRenderer : public EngineObject
@@ -44,6 +47,9 @@ namespace Plu
             UInt32 DestroyComponentEvent;
         };
         HashMap<EngineObjectHandle, SceneEvents> mSceneEvents;
+
+        DynamicArray<PluUUIDType> mDirLightTargets;
+        UInt32 mDirLightTargetsThisFrame = 0;
     public:
         SceneRenderer();
         ~SceneRenderer() override;
@@ -52,6 +58,7 @@ namespace Plu
 
         void Init(ApplicationInfo* appInfo);
         void RenderScene(TUsePointer<SceneWorld> world, DynamicArray<std::pair<UInt64, CameraView>>* views, float deltaTime);
+        void EndFrame();
         void Shutdown();
     };
 }

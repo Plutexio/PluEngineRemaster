@@ -879,29 +879,38 @@ void Plu::VulkanGraphicsController::RenderView(Plu::RenderView *renderView)
     mRenderTargets.Find(renderView->TargetID, targetImpl);
     image = targetImpl.Image;
     view = targetImpl.View;
-    if (!image || !view || *image->GetVulkanImage() == nullptr) {
+
+    TUsePointer<TextureImage> depthImage = targetImpl.DepthImage;
+    TUsePointer<TextureView> depthView = targetImpl.DepthView;
+
+    bool hasColor = image && view;
+    bool hasDepth = depthImage && depthView;
+
+    if ((!hasColor && !hasDepth ) || (*image->GetVulkanImage() == nullptr && *depthImage->GetVulkanImage() == nullptr)) {
         PLU_CORE_ERROR("Invalid Image for Rendering!");
+        PLU_DEBUGBREAK();
         return;
     }
     renderView->View.CalculateProjectionMatrix({image->GetInfo()->GetWidth(), image->GetInfo()->GetHeight()});
     renderView->View.Projection[1][1] *= -1;
 
-    VkImageMemoryBarrier2 colorAttachmentBarrier{};
-    colorAttachmentBarrier.sType = VK_STRUCTURE_TYPE_IMAGE_MEMORY_BARRIER_2;
-    colorAttachmentBarrier.srcStageMask = VK_PIPELINE_STAGE_2_COLOR_ATTACHMENT_OUTPUT_BIT;
-    colorAttachmentBarrier.srcAccessMask = 0;
-    colorAttachmentBarrier.dstStageMask = VK_PIPELINE_STAGE_2_COLOR_ATTACHMENT_OUTPUT_BIT;
-    colorAttachmentBarrier.dstAccessMask = VK_ACCESS_2_COLOR_ATTACHMENT_WRITE_BIT;
-    colorAttachmentBarrier.oldLayout = VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL;
-    colorAttachmentBarrier.newLayout = VK_IMAGE_LAYOUT_COLOR_ATTACHMENT_OPTIMAL;
-    colorAttachmentBarrier.image = *image->GetVulkanImage();
-    colorAttachmentBarrier.subresourceRange = {.aspectMask = VK_IMAGE_ASPECT_COLOR_BIT, .levelCount = 1, .layerCount = 1 };
+    DynamicArray<VkImageMemoryBarrier2> outputBarriers{};
 
-    DynamicArray<VkImageMemoryBarrier2> outputBarriers{
-        colorAttachmentBarrier
-    };
+    if (hasColor) {
+        VkImageMemoryBarrier2 colorAttachmentBarrier{};
+        colorAttachmentBarrier.sType = VK_STRUCTURE_TYPE_IMAGE_MEMORY_BARRIER_2;
+        colorAttachmentBarrier.srcStageMask = VK_PIPELINE_STAGE_2_COLOR_ATTACHMENT_OUTPUT_BIT;
+        colorAttachmentBarrier.srcAccessMask = 0;
+        colorAttachmentBarrier.dstStageMask = VK_PIPELINE_STAGE_2_COLOR_ATTACHMENT_OUTPUT_BIT;
+        colorAttachmentBarrier.dstAccessMask = VK_ACCESS_2_COLOR_ATTACHMENT_WRITE_BIT;
+        colorAttachmentBarrier.oldLayout = VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL;
+        colorAttachmentBarrier.newLayout = VK_IMAGE_LAYOUT_COLOR_ATTACHMENT_OPTIMAL;
+        colorAttachmentBarrier.image = *image->GetVulkanImage();
+        colorAttachmentBarrier.subresourceRange = {.aspectMask = VK_IMAGE_ASPECT_COLOR_BIT, .levelCount = 1, .layerCount = 1 };
+        outputBarriers.PushBack(colorAttachmentBarrier);
+    }
 
-    if (targetImpl.DepthImage && targetImpl.DepthView) {
+    if (hasDepth) {
         VkImageMemoryBarrier2 depthAttachmentBarrier{};
         depthAttachmentBarrier.sType = VK_STRUCTURE_TYPE_IMAGE_MEMORY_BARRIER_2;
         depthAttachmentBarrier.srcStageMask = VK_PIPELINE_STAGE_2_LATE_FRAGMENT_TESTS_BIT;
@@ -925,15 +934,17 @@ void Plu::VulkanGraphicsController::RenderView(Plu::RenderView *renderView)
     VkClearValue clearColor = {backColor.r, backColor.g, backColor.b, 1.0f};
 
     VkRenderingAttachmentInfo colorAttachment{};
-    colorAttachment.sType = VK_STRUCTURE_TYPE_RENDERING_ATTACHMENT_INFO;
-    colorAttachment.imageView = *view->GetVulkanImageView();
-    colorAttachment.imageLayout = VK_IMAGE_LAYOUT_COLOR_ATTACHMENT_OPTIMAL;
-    colorAttachment.loadOp = VK_ATTACHMENT_LOAD_OP_CLEAR;
-    colorAttachment.storeOp = VK_ATTACHMENT_STORE_OP_STORE;
-    colorAttachment.clearValue = clearColor;
+    if (hasColor) {
+        colorAttachment.sType = VK_STRUCTURE_TYPE_RENDERING_ATTACHMENT_INFO;
+        colorAttachment.imageView = *view->GetVulkanImageView();
+        colorAttachment.imageLayout = VK_IMAGE_LAYOUT_COLOR_ATTACHMENT_OPTIMAL;
+        colorAttachment.loadOp = VK_ATTACHMENT_LOAD_OP_CLEAR;
+        colorAttachment.storeOp = VK_ATTACHMENT_STORE_OP_STORE;
+        colorAttachment.clearValue = clearColor;
+    }
 
     VkRenderingAttachmentInfo depthAttachment{};
-    if (targetImpl.DepthImage && targetImpl.DepthView) {
+    if (hasDepth) {
         VkClearValue depthClear;
         depthClear.depthStencil = {.depth = 1.0f, .stencil = 0};
         depthAttachment.sType = VK_STRUCTURE_TYPE_RENDERING_ATTACHMENT_INFO;
@@ -948,9 +959,13 @@ void Plu::VulkanGraphicsController::RenderView(Plu::RenderView *renderView)
     renderingInfo.sType = VK_STRUCTURE_TYPE_RENDERING_INFO;
     renderingInfo.renderArea = {{0, 0}, {image->GetInfo()->GetWidth(),image->GetInfo()->GetHeight()}};
     renderingInfo.layerCount = 1;
-    renderingInfo.colorAttachmentCount = 1;
-    renderingInfo.pColorAttachments = &colorAttachment;
-    if (targetImpl.DepthImage && targetImpl.DepthView) {
+    if (hasColor) {
+        renderingInfo.colorAttachmentCount = 1;
+        renderingInfo.pColorAttachments = &colorAttachment;
+    } else {
+        renderingInfo.colorAttachmentCount = 0;
+    }
+    if (hasDepth) {
         renderingInfo.pDepthAttachment = &depthAttachment;
     }
 
@@ -1064,19 +1079,21 @@ void Plu::VulkanGraphicsController::RenderView(Plu::RenderView *renderView)
     vkCmdEndRendering(mCommandBuffers[mCurrentFrame]);
 
     VkImageMemoryBarrier2 barrierPresent{};
-    barrierPresent.sType = VK_STRUCTURE_TYPE_IMAGE_MEMORY_BARRIER_2;
-    barrierPresent.srcStageMask = VK_PIPELINE_STAGE_2_COLOR_ATTACHMENT_OUTPUT_BIT;
-    barrierPresent.srcAccessMask = VK_ACCESS_2_COLOR_ATTACHMENT_WRITE_BIT;
-    barrierPresent.dstStageMask = VK_PIPELINE_STAGE_2_FRAGMENT_SHADER_BIT;
-    barrierPresent.dstAccessMask = VK_ACCESS_2_SHADER_SAMPLED_READ_BIT;
-    barrierPresent.oldLayout = VK_IMAGE_LAYOUT_COLOR_ATTACHMENT_OPTIMAL;
-    barrierPresent.newLayout = VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL;
-    barrierPresent.image = *image->GetVulkanImage();
-    barrierPresent.subresourceRange = {.aspectMask = VK_IMAGE_ASPECT_COLOR_BIT, .levelCount = 1, .layerCount = 1 };
+    if (hasColor) {
+        barrierPresent.sType = VK_STRUCTURE_TYPE_IMAGE_MEMORY_BARRIER_2;
+        barrierPresent.srcStageMask = VK_PIPELINE_STAGE_2_COLOR_ATTACHMENT_OUTPUT_BIT;
+        barrierPresent.srcAccessMask = VK_ACCESS_2_COLOR_ATTACHMENT_WRITE_BIT;
+        barrierPresent.dstStageMask = VK_PIPELINE_STAGE_2_FRAGMENT_SHADER_BIT;
+        barrierPresent.dstAccessMask = VK_ACCESS_2_SHADER_SAMPLED_READ_BIT;
+        barrierPresent.oldLayout = VK_IMAGE_LAYOUT_COLOR_ATTACHMENT_OPTIMAL;
+        barrierPresent.newLayout = VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL;
+        barrierPresent.image = *image->GetVulkanImage();
+        barrierPresent.subresourceRange = {.aspectMask = VK_IMAGE_ASPECT_COLOR_BIT, .levelCount = 1, .layerCount = 1 };
+    }
 
     VkDependencyInfo barrierPresentDependencyInfo{};
     barrierPresentDependencyInfo.sType = VK_STRUCTURE_TYPE_DEPENDENCY_INFO;
-    barrierPresentDependencyInfo.imageMemoryBarrierCount = 1;
+    barrierPresentDependencyInfo.imageMemoryBarrierCount = hasColor;
     barrierPresentDependencyInfo.pImageMemoryBarriers = &barrierPresent;
     vkCmdPipelineBarrier2(mCommandBuffers[mCurrentFrame], &barrierPresentDependencyInfo);
 }
@@ -1432,6 +1449,7 @@ void Plu::VulkanGraphicsController::OnUpdate(float deltaTime)
         if (!scene.first.IsValid()) continue;
         mSceneRenderer->RenderScene(scene.first, &scene.second, deltaTime);
     }
+    mSceneRenderer->EndFrame();
     FinishedRenderScenes();
 
     UInt32* indicies = static_cast<UInt32 *>(malloc(sizeof(UInt32) * acquiredImages.Size()));
@@ -1503,8 +1521,10 @@ void Plu::VulkanGraphicsController::Shutdown()
     if (mPluVkContext.LogicalDevice) WaitDeviceIdle(&mPluVkContext);
 
     mRenderTargets.ForEach([this](UInt64 idx, RenderTargetVkImpl img) {
-        mAppInfo->AppObjectManager->DestroyObject(img.View->GetObjectHandle());
-        mAppInfo->AppObjectManager->DestroyObject(img.Image->GetObjectHandle());
+        if (img.View) mAppInfo->AppObjectManager->DestroyObject(img.View->GetObjectHandle());
+        if (img.Image) mAppInfo->AppObjectManager->DestroyObject(img.Image->GetObjectHandle());
+        if (img.DepthView) mAppInfo->AppObjectManager->DestroyObject(img.DepthView->GetObjectHandle());
+        if (img.DepthImage) mAppInfo->AppObjectManager->DestroyObject(img.DepthImage->GetObjectHandle());
     });
     mRenderTargets.Clear();
     for (const std::pair<UInt8, RenderTargetVkImpl>& retiredTarget : mTargetsToDestroy) {
