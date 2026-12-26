@@ -5,6 +5,7 @@
 #ifndef PLUENGINE_RENDERGPUSTATSPANEL_H
 #define PLUENGINE_RENDERGPUSTATSPANEL_H
 #include "Panels/EditorPanel.h"
+#include "PluBase/PluUUID.h"
 #include "PluEngine/Vulkan/VulkanValidationSettings.h"
 #include "RenderGpuStatsPanel.generated.h"
 
@@ -18,7 +19,8 @@ namespace Plu
 		VulkanValidationSettings mValidationSettings;
 
 		void DrawVulkanValidationSection();
-	    void DrawRenderTargetsSection();
+		void DrawRenderTargetsSection();
+		void OpenInTextureViewer(PluUUIDType renderTarget, bool depth);
 	public:
 		using EditorPanel::EditorPanel;
 

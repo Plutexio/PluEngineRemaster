@@ -40,6 +40,9 @@ namespace Plu
         Integrated
     };
 
+    enum class TextureViewAspect;
+    enum class TextureViewSwizzle;
+
     struct RenderTargetVkImpl
     {
         TUsePointer<TextureImage> Image;
@@ -48,8 +51,12 @@ namespace Plu
         TUsePointer<TextureImage> DepthImage;
         TUsePointer<TextureView> DepthView;
         TUsePointer<TextureView> DepthViewImGui;
+        // Single-channel previews (R, G, B), created when first asked for.
+        StaticArray<TUsePointer<TextureView>, 3> ChannelViewsImGui;
 
         PluUUID Uuid;
+        String Name;
+        RenderTargetType Type = RenderTargetType::COLOR3;
 
         bool HasColor() const;
         bool HasDepth() const;
@@ -93,6 +100,7 @@ namespace Plu
         TUsePointer<VulkanImGuiRendererBackend> mImGuiRendererBackend;
         std::atomic<PluUUIDType> mPurpleShaderUuid = 0;
         std::atomic<PluUUIDType> mNormalDebugShaderUuid = 0;
+        std::atomic<PluUUIDType> mDepthPreviewShaderUuid = 0;
 
         ConcurrentHashMap<GraphicsPipelineState, TUsePointer<GraphicsPipeline>> mGraphicsPipelines;
 
@@ -131,6 +139,7 @@ namespace Plu
         void CreateSemaphores(TUsePointer<IWindow> window);
 
         void CreatePipelineLayout();
+        void CreateDepthPreviewPipelineLayout();
 
         void CreateDescriptorPool();
         void CreateDescriptorSetLayout();
@@ -146,6 +155,8 @@ namespace Plu
         //Internals
         void RenderWindow(UInt32 window, UInt32 imageIdx);
         void ResizeRenderTargetImpl(PluUUID uuid, IVec2 size);
+        void CreateRenderTargetImages(RenderTargetVkImpl& target, IVec2 size);
+        TUsePointer<TextureView> CreatePreviewView(const TUsePointer<TextureImage>& image, TextureViewAspect aspect, TextureViewSwizzle swizzle);
         void DestroyRenderTarget(RenderTargetVkImpl rtVkImpl);
 
         bool IsMeshLoaded(PluUUID uuid, bool skeletal);
@@ -172,7 +183,8 @@ namespace Plu
         PluUUID CreateRenderTarget(RenderTargetInfo *renderTargetInfo) override;
         void ResizeRenderTarget(PluUUID renderTargetUUID, int w, int h) override;
         void ReleaseRenderTarget(PluUUID renderTargetUUID) override;
-        ImTextureID GetImGuiTexture(PluUUIDType renderTarget) override;
+        ImTextureID GetImGuiTexture(PluUUIDType renderTarget, RenderTargetChannel channel = RenderTargetChannel::RGB) override;
+        void DrawRenderTargetDepth(ImDrawList* drawList, PluUUIDType renderTarget, const Vec2& min, const Vec2& max, const Vec2& range) override;
         DynamicArray<RenderTargetUIInfo> GetRenderTargetsInfo() override;
 
         bool IsMeshLoaded(TUsePointer<StaticMesh> staticMesh) override;

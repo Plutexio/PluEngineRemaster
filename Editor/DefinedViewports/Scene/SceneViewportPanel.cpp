@@ -30,6 +30,14 @@ extern Plu::EditorAppContext* gEditorAppContext;
 Plu::SceneViewportPanel::SceneViewportPanel() {
 }
 
+Plu::SceneViewportPanel::~SceneViewportPanel()
+{
+	// Not in OnClosed(): that also runs when the tab is only hidden, and the Texture Viewer should
+	// still be able to show the scene then.
+	if (mRenderTargetID == 0 || !gApplicationInfo->AppGraphicsApiController) return;
+	gApplicationInfo->AppGraphicsApiController->ReleaseRenderTarget(mRenderTargetID);
+}
+
 Plu::String Plu::SceneViewportPanel::GetPanelName()
 {
 	return "Viewport";
@@ -64,6 +72,7 @@ void Plu::SceneViewportPanel::OnUpdate(float deltaTime)
 			if (mRenderTargetID == 0) {
 				RenderTargetInfo targetInfo{};
 				targetInfo.Type = RenderTargetType::COLOR3D;
+				targetInfo.Name = "Scene Viewport";
 				targetInfo.Width = targetSize.x;
 				targetInfo.Height = targetSize.y;
 				mRenderTargetID = gApplicationInfo->AppGraphicsApiController->CreateRenderTarget(&targetInfo);

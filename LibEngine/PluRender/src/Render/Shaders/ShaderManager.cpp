@@ -296,9 +296,11 @@ void Plu::ShaderManager::CompileShader(TUsePointer<Shader> shader, PluUUIDType u
     if (res == "") return;
     shader->mPathToAPILang = res;
     mShaders.Insert(uuid, shader);
+    // First, because the pipelines NewShader builds depend on the special type.
+    if (specialType != SpecialShader::NothingSpecial) {
+        mAppInfo->AppGraphicsApiController->LoadSpecialShader(shader, mAppInfo->AppAssetManager->GetAssetData(uuid), specialType);
+    }
     mAppInfo->AppGraphicsApiController->NewShader(shader, mAppInfo->AppAssetManager->GetAssetData(uuid));
-    if (specialType == SpecialShader::NothingSpecial) return;
-    mAppInfo->AppGraphicsApiController->LoadSpecialShader(shader, mAppInfo->AppAssetManager->GetAssetData(uuid), specialType);
 }
 
 void Plu::ShaderManager::ScanDirectory(Path dir) const

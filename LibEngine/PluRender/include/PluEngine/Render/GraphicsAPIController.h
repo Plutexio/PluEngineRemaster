@@ -10,13 +10,13 @@
 #include "PluEngine/Render/ImGui/ImGuiRendererBackend.h"
 #include "GraphicsAPIController.generated.h"
 #include "RenderStructs.h"
+#include "RenderTarget.h"
 #include "PluBase/PluUUID.h"
 
 namespace Plu
 {
     struct ShaderInfo;
     class SceneRenderer;
-    struct RenderTargetInfo;
     struct SkeletalMesh;
     struct StaticMesh;
     class IWindow;
@@ -39,7 +39,8 @@ namespace Plu
     {
         NothingSpecial = 0,
         Invalid,
-        Normal
+        Normal,
+        DepthPreview // Editor only, see DrawRenderTargetDepth
     };
 
     struct RenderTargetUIInfo
@@ -47,6 +48,12 @@ namespace Plu
         PluUUID UUID;
         Bool HasColor;
         Bool HasDepth;
+        String Name;
+        RenderTargetType Type;
+        IVec2 Size;
+        String ColorFormat; // Empty without a color image
+        String DepthFormat; // Empty without a depth image
+        UInt64 MemoryBytes; // GPU memory allocated for all images of the target
     };
 
     PLU_CLASS(Abstract)
@@ -73,7 +80,12 @@ namespace Plu
         virtual PluUUID CreateRenderTarget(RenderTargetInfo *renderTargetInfo) = 0;
         virtual void ResizeRenderTarget(PluUUID renderTargetUUID, int w, int h) = 0;
         virtual void ReleaseRenderTarget(PluUUID renderTargetUUID) = 0;
-        virtual ImTextureID GetImGuiTexture(PluUUIDType renderTarget) = 0;
+        // Main thread. A depth-only target gives its depth as grayscale and ignores the channel.
+        virtual ImTextureID GetImGuiTexture(PluUUIDType renderTarget, RenderTargetChannel channel = RenderTargetChannel::RGB) = 0;
+        // Main thread. Adds the depth of a target to an ImGui draw list, with depth range.x..range.y
+        // stretched to black..white. min/max are ImGui screen coordinates. The first call loads the
+        // DepthPreview shader; nothing is drawn until it is compiled.
+        virtual void DrawRenderTargetDepth(ImDrawList* drawList, PluUUIDType renderTarget, const Vec2& min, const Vec2& max, const Vec2& range) = 0;
         virtual bool IsMeshLoaded(TUsePointer<StaticMesh> staticMesh) = 0;
         virtual bool IsMeshLoaded(TUsePointer<SkeletalMesh> skeletalMesh) = 0;
         virtual DynamicArray<RenderTargetUIInfo> GetRenderTargetsInfo() = 0;

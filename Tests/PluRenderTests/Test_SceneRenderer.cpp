@@ -33,12 +33,15 @@ namespace
         bool IsReadyToRender() override { return true; }
         String APIShaderLangName() override { return ""; }
         void NewShader(TUsePointer<Shader>, TUsePointer<ShaderInfo>) override {}
+        void LoadSpecialShader(TUsePointer<Shader>, TUsePointer<ShaderInfo>, SpecialShader) override {}
         void LoadMesh(TUsePointer<StaticMesh>) override {}
         void LoadMesh(TUsePointer<SkeletalMesh>) override {}
         PluUUID CreateRenderTarget(RenderTargetInfo*) override { return {}; }
         void ResizeRenderTarget(PluUUID, int, int) override {}
         void ReleaseRenderTarget(PluUUID) override {}
-        ImTextureID GetImGuiTexture(PluUUIDType) override { return {}; }
+        ImTextureID GetImGuiTexture(PluUUIDType, RenderTargetChannel) override { return {}; }
+        void DrawRenderTargetDepth(ImDrawList*, PluUUIDType, const Vec2&, const Vec2&, const Vec2&) override {}
+        DynamicArray<RenderTargetUIInfo> GetRenderTargetsInfo() override { return {}; }
         bool IsMeshLoaded(TUsePointer<StaticMesh>) override { return true; }
         bool IsMeshLoaded(TUsePointer<SkeletalMesh>) override { return true; }
         void RenderView(Plu::RenderView* view) override { LastItemCount = view->OpaqueItems.Size(); }

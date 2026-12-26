@@ -76,6 +76,14 @@ VkFormat Plu::TextureImage::GetImageFormat() {
     return mImageFormat;
 }
 
+UInt64 Plu::TextureImage::GetAllocationSize() const
+{
+    if (!mImageAllocation) return 0;
+    VmaAllocationInfo allocationInfo{};
+    vmaGetAllocationInfo(mContext->Allocator, mImageAllocation, &allocationInfo);
+    return allocationInfo.size;
+}
+
 Plu::TOwningPointer<Plu::ImageInfo> Plu::TextureImage::GetInfoAsOwner()
 {
     return mImageInfo;

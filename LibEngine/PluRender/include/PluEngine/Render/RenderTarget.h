@@ -19,6 +19,16 @@ namespace Plu
         DEPTH // <-- This is depth :)
     };
 
+    // Which color channels a preview of a render target shows; a single channel is shown as grayscale.
+    PLU_ENUM(PyNamespace=Plu)
+    enum class RenderTargetChannel
+    {
+        RGB,
+        R,
+        G,
+        B
+    };
+
     PLU_STRUCT()
     struct PLURENDER_API RenderTargetInfo
     {
@@ -27,6 +37,7 @@ namespace Plu
         RenderTargetType Type;
         int Width;
         int Height;
+        String Name; // Shown in the editor (Render / GPU, Texture Viewer)
     };
 }
 

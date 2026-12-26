@@ -1,5 +1,7 @@
 #include "PluEngine/Vulkan/ImGui/VulkanImGuiRendererBackend.h"
 
+#include <algorithm>
+#include <cmath>
 #include <stdexcept>
 
 #include "imgui.h"
@@ -19,6 +21,51 @@ namespace
     constexpr UInt32 kSamplersPerImGuiContext = 2;
     constexpr UInt32 kMinSwapchainImagesRequiredByImGui = 2;
 
+    // Copied by ImGui into the draw list, so plain data only.
+    struct DepthPreviewDraw
+    {
+        VkPipeline Pipeline;
+        VkPipelineLayout PipelineLayout;
+        VkDescriptorSet DepthImage;
+        ImVec2 Min;
+        ImVec2 Max;
+        ImVec2 Range;
+    };
+
+    void RecordDepthPreview(const ImDrawList*, const ImDrawCmd* command)
+    {
+        const DepthPreviewDraw& draw = *static_cast<const DepthPreviewDraw*>(command->UserCallbackData);
+        const ImDrawData& drawData = *ImGui::GetDrawData();
+        const auto* renderState = static_cast<const ImGui_ImplVulkan_RenderState*>(ImGui::GetPlatformIO().Renderer_RenderState);
+
+        const ImVec2 origin = drawData.DisplayPos;
+        const ImVec2 scale = drawData.FramebufferScale;
+        const float clipMinX = std::max(0.0f, (command->ClipRect.x - origin.x) * scale.x);
+        const float clipMinY = std::max(0.0f, (command->ClipRect.y - origin.y) * scale.y);
+        const float clipMaxX = std::min(drawData.DisplaySize.x * scale.x, (command->ClipRect.z - origin.x) * scale.x);
+        const float clipMaxY = std::min(drawData.DisplaySize.y * scale.y, (command->ClipRect.w - origin.y) * scale.y);
+        if (clipMaxX <= clipMinX || clipMaxY <= clipMinY) return;
+        const VkRect2D scissor{
+            .offset = {static_cast<Int32>(clipMinX), static_cast<Int32>(clipMinY)},
+            .extent = {static_cast<UInt32>(clipMaxX - clipMinX), static_cast<UInt32>(clipMaxY - clipMinY)}
+        };
+
+        const auto toClipSpace = [&](const ImVec2& position) {
+            return Vec2((position.x - origin.x) / drawData.DisplaySize.x, (position.y - origin.y) / drawData.DisplaySize.y) * 2.0f - 1.0f;
+        };
+        const Plu::VulkanImGuiRendererBackend::DepthPreviewConstants constants{
+            .Rect = Vec4(toClipSpace(draw.Min), toClipSpace(draw.Max)),
+            .Range = Vec2(draw.Range.x, draw.Range.y)
+        };
+
+        VkCommandBuffer commandBuffer = renderState->CommandBuffer;
+        vkCmdSetScissor(commandBuffer, 0, 1, &scissor);
+        vkCmdBindPipeline(commandBuffer, VK_PIPELINE_BIND_POINT_GRAPHICS, draw.Pipeline);
+        vkCmdBindDescriptorSets(commandBuffer, VK_PIPELINE_BIND_POINT_GRAPHICS, draw.PipelineLayout, 0, 1, &draw.DepthImage, 0, nullptr);
+        vkCmdPushConstants(commandBuffer, draw.PipelineLayout, VK_SHADER_STAGE_VERTEX_BIT | VK_SHADER_STAGE_FRAGMENT_BIT, 0, sizeof(constants), &constants);
+        vkCmdDraw(commandBuffer, 4, 1, 0, 0);
+    }
+
     void LogImGuiVulkanError(VkResult result)
     {
         if (result == VK_SUCCESS) return;
@@ -30,7 +77,6 @@ Plu::VulkanImGuiRendererBackend::VulkanImGuiRendererBackend(PluVkContext* contex
     : mContext(context), mFormat(format)
 {
     CreateSharedDescriptorPool();
-    CreateTextureSetLayout();
 
     ThreadObjectCreationContext ctx(GetMainThreadId());
     ThreadCreationLock lock(ctx);
@@ -61,29 +107,6 @@ void Plu::VulkanImGuiRendererBackend::CreateSharedDescriptorPool()
     if (vkCreateDescriptorPool(mContext->LogicalDevice, &poolCreateInfo, nullptr, &mSharedDescriptorPool) != VK_SUCCESS) {
         throw std::runtime_error("ImGui descriptor pool creation");
     }
-}
-
-void Plu::VulkanImGuiRendererBackend::CreateTextureSetLayout()
-{
-    VkDescriptorBindingFlags bindingFlags = VK_DESCRIPTOR_BINDING_VARIABLE_DESCRIPTOR_COUNT_BIT;
-
-    VkDescriptorSetLayoutBindingFlagsCreateInfo flagsInfo{};
-    flagsInfo.sType = VK_STRUCTURE_TYPE_DESCRIPTOR_SET_LAYOUT_BINDING_FLAGS_CREATE_INFO;
-    flagsInfo.bindingCount = 1;
-    flagsInfo.pBindingFlags = &bindingFlags;
-
-    VkDescriptorSetLayoutBinding binding{};
-    binding.binding = 0;
-    binding.descriptorType = VK_DESCRIPTOR_TYPE_SAMPLED_IMAGE;
-    binding.descriptorCount = 1;
-    binding.stageFlags = VK_SHADER_STAGE_FRAGMENT_BIT;
-
-    VkDescriptorSetLayoutCreateInfo layoutCreateInfo{};
-    layoutCreateInfo.sType = VK_STRUCTURE_TYPE_DESCRIPTOR_SET_LAYOUT_CREATE_INFO;
-    //layoutCreateInfo.pNext = &flagsInfo;
-    layoutCreateInfo.bindingCount = 1;
-    layoutCreateInfo.pBindings = &binding;
-    vkCreateDescriptorSetLayout(mContext->LogicalDevice, &layoutCreateInfo, nullptr, &mDescriptorSetLayout);
 }
 
 bool Plu::VulkanImGuiRendererBackend::InitForWindow(const TUsePointer<IWindow>& window)
@@ -176,7 +199,7 @@ ImTextureID Plu::VulkanImGuiRendererBackend::CreateTextureForImGui(VkImageView v
     descriptorSetAllocateInfo.sType = VK_STRUCTURE_TYPE_DESCRIPTOR_SET_ALLOCATE_INFO;
     descriptorSetAllocateInfo.descriptorPool = mSharedDescriptorPool;
     descriptorSetAllocateInfo.descriptorSetCount = 1;
-    descriptorSetAllocateInfo.pSetLayouts = &mDescriptorSetLayout;
+    descriptorSetAllocateInfo.pSetLayouts = &mContext->ImGuiTextureSetLayout;
 
     VkDescriptorSet set;
     vkAllocateDescriptorSets(mContext->LogicalDevice, &descriptorSetAllocateInfo, &set);
@@ -197,6 +220,21 @@ ImTextureID Plu::VulkanImGuiRendererBackend::CreateTextureForImGui(VkImageView v
 
 void Plu::VulkanImGuiRendererBackend::DestroyTextureForImGui(VkImageView view)
 {
+    if (!mTextureIDCache.Contains(view)) return;
     vkFreeDescriptorSets(mContext->LogicalDevice, mSharedDescriptorPool, 1, &mTextureIDCache[view]);
     mTextureIDCache.Remove(view);
+}
+
+void Plu::VulkanImGuiRendererBackend::DrawDepthImage(ImDrawList* drawList, VkPipeline depthPreviewPipeline, VkImageView view, const Vec2& min, const Vec2& max, const Vec2& range)
+{
+    DepthPreviewDraw draw{
+        .Pipeline = depthPreviewPipeline,
+        .PipelineLayout = mContext->DepthPreviewPipelineLayout,
+        .DepthImage = reinterpret_cast<VkDescriptorSet>(CreateTextureForImGui(view)),
+        .Min = ImVec2(min.x, min.y),
+        .Max = ImVec2(max.x, max.y),
+        .Range = ImVec2(range.x, range.y)
+    };
+    drawList->AddCallback(RecordDepthPreview, &draw, sizeof(draw));
+    drawList->AddCallback(ImGui::GetPlatformIO().DrawCallback_ResetRenderState, nullptr);
 }

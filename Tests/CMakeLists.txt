@@ -7,10 +7,12 @@ project(PluTests)
 add_executable(PluEngineTests
         ${CMAKE_SOURCE_DIR}/PluSTL/tests/Main.cpp
         PluSTLTests/Test_GlmHash.cpp
+        EditorTests/Test_ImageViewNavigation.cpp
 )
 
 target_include_directories(PluEngineTests PRIVATE
         ${CMAKE_SOURCE_DIR}/PluSTL/tests       # TestFramework.h
+        ${CMAKE_SOURCE_DIR}/Editor             # header-only editor utilities
         # Test_GlmHash.cpp covers PluBase/GlmHash.h — the DefaultHash
         # specializations for Vec2/3/4, Quaternion and Matrix4. That header depends on
         # glm and PluSTL only, both header-only, so covering it here costs no engine

@@ -18,7 +18,7 @@ namespace Plu
 		IVec2 mRenderTargetSize = IVec2(0);
 	public:
 		SceneViewportPanel();
-		virtual ~SceneViewportPanel() override = default;
+		~SceneViewportPanel() override;
 
 		String GetPanelName() override;
 		void OnClosed() override;

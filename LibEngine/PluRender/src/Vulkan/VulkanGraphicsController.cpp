@@ -36,11 +36,25 @@
 #include "PluEngine/AssetTypes/Material/Material.h"
 #include "PluEngine/Vulkan/Objects/GraphicsPipeline.h"
 #include "PluEngine/Vulkan/Utils/ImageUtils.h"
+#include "PluEngine/FrameDemand.h"
+#include "EngineAssets.h"
 
 
 namespace
 {
     constexpr const char* kVulkanValidationLayerName = "VK_LAYER_KHRONOS_validation";
+
+    // Only the formats render targets use.
+    const char* GetFormatName(VkFormat format)
+    {
+        switch (format) {
+            case VK_FORMAT_R8_UNORM: return "R8";
+            case VK_FORMAT_B8G8R8A8_UNORM: return "BGRA8";
+            case VK_FORMAT_D32_SFLOAT_S8_UINT: return "D32F S8";
+            case VK_FORMAT_D24_UNORM_S8_UINT: return "D24 S8";
+            default: return "Unknown";
+        }
+    }
 
     bool IsVulkanInstanceLayerAvailable(const char* layerName)
     {
@@ -545,6 +559,37 @@ void Plu::VulkanGraphicsController::CreateDescriptorPool()
     vkCreateDescriptorPool(mPluVkContext.LogicalDevice, &poolCreateInfo, nullptr, &mPluVkContext.DescriptorPool);
 }
 
+
+void Plu::VulkanGraphicsController::CreateDepthPreviewPipelineLayout()
+{
+    VkDescriptorSetLayoutBinding binding{};
+    binding.descriptorType = VK_DESCRIPTOR_TYPE_SAMPLED_IMAGE;
+    binding.descriptorCount = 1;
+    binding.stageFlags = VK_SHADER_STAGE_FRAGMENT_BIT;
+
+    VkDescriptorSetLayoutCreateInfo setLayoutCreateInfo{};
+    setLayoutCreateInfo.sType = VK_STRUCTURE_TYPE_DESCRIPTOR_SET_LAYOUT_CREATE_INFO;
+    setLayoutCreateInfo.bindingCount = 1;
+    setLayoutCreateInfo.pBindings = &binding;
+    if (vkCreateDescriptorSetLayout(mPluVkContext.LogicalDevice, &setLayoutCreateInfo, nullptr, &mPluVkContext.ImGuiTextureSetLayout) != VK_SUCCESS) {
+        throw std::runtime_error("ImGui texture set layout creation");
+    }
+
+    VkPushConstantRange pushConstantRange{};
+    pushConstantRange.stageFlags = VK_SHADER_STAGE_VERTEX_BIT | VK_SHADER_STAGE_FRAGMENT_BIT;
+    pushConstantRange.size = sizeof(VulkanImGuiRendererBackend::DepthPreviewConstants);
+
+    VkPipelineLayoutCreateInfo pipelineLayoutCreateInfo{};
+    pipelineLayoutCreateInfo.sType = VK_STRUCTURE_TYPE_PIPELINE_LAYOUT_CREATE_INFO;
+    pipelineLayoutCreateInfo.pushConstantRangeCount = 1;
+    pipelineLayoutCreateInfo.pPushConstantRanges = &pushConstantRange;
+    pipelineLayoutCreateInfo.setLayoutCount = 1;
+    pipelineLayoutCreateInfo.pSetLayouts = &mPluVkContext.ImGuiTextureSetLayout;
+    if (vkCreatePipelineLayout(mPluVkContext.LogicalDevice, &pipelineLayoutCreateInfo, nullptr, &mPluVkContext.DepthPreviewPipelineLayout) != VK_SUCCESS) {
+        throw std::runtime_error("Depth preview pipeline layout creation");
+    }
+}
+
 void Plu::VulkanGraphicsController::CreateDescriptorSetLayout()
 {
     VkDescriptorBindingFlags bindingFlags = VK_DESCRIPTOR_BINDING_VARIABLE_DESCRIPTOR_COUNT_BIT;
@@ -693,6 +738,9 @@ Plu::String Plu::VulkanGraphicsController::APIShaderLangName()
 
 Plu::DynamicArray<Plu::GraphicsPipelineState> Plu::VulkanGraphicsController::GetPipelineVariants(TUsePointer<VulkanShader> shader) const
 {
+    if (shader->PipelineKind == GraphicsPipelineKind::DepthPreview) {
+        return {{shader, SwapchainImageFormat, VK_FORMAT_UNDEFINED}};
+    }
     return {
         {shader, VK_FORMAT_B8G8R8A8_UNORM, mPluVkContext.DepthFormat},
         {shader, VK_FORMAT_B8G8R8A8_UNORM, VK_FORMAT_UNDEFINED},
@@ -722,7 +770,8 @@ void Plu::VulkanGraphicsController::NewShader(TUsePointer<Shader> shader, TUsePo
     ThreadObjectCreationContext ctx(GetMainThreadId());
     ThreadCreationLock lock(ctx);
 
-    TUsePointer<APIShader> newApiShader = mAppInfo->AppObjectManager->CreateObjectForThread<VulkanShader>(lock);
+    TUsePointer<VulkanShader> newApiShader = mAppInfo->AppObjectManager->CreateObjectForThread<VulkanShader>(lock);
+    if (shaderInfo->Uuid == mDepthPreviewShaderUuid.load()) newApiShader->PipelineKind = GraphicsPipelineKind::DepthPreview;
     if (newApiShader->CreateShader(shader, &mPluVkContext)) {
         for (GraphicsPipelineState& state : GetPipelineVariants(newApiShader)) {
             TUsePointer<GraphicsPipeline> pipeline = mAppInfo->AppObjectManager->CreateObjectForThread<GraphicsPipeline>(lock);
@@ -752,6 +801,9 @@ void Plu::VulkanGraphicsController::LoadSpecialShader(TUsePointer<Shader> shader
             break;
         case SpecialShader::Normal:
             mNormalDebugShaderUuid.store(shaderInfo->Uuid);
+            break;
+        case SpecialShader::DepthPreview:
+            mDepthPreviewShaderUuid.store(shaderInfo->Uuid);
             break;
     }
 }
@@ -784,71 +836,76 @@ Plu::PluUUID Plu::VulkanGraphicsController::CreateRenderTarget(
 {
     PluUUIDType id = mCurrentRenderTargetID.fetch_add(1, std::memory_order_acq_rel);
     PluUUID uuid(id);
+    RenderTargetVkImpl target;
+    target.Uuid = uuid;
+    target.Type = renderTargetInfo->Type;
+    target.Name = renderTargetInfo->Name.IsEmpty() ? String::Format("Render Target {0}", id) : renderTargetInfo->Name;
+    CreateRenderTargetImages(target, {renderTargetInfo->Width, renderTargetInfo->Height});
+    mRenderTargets.Insert(uuid, target);
+    PLU_CORE_INFO("VkAPI Render Target Created!");
+    return uuid;
+}
+
+void Plu::VulkanGraphicsController::CreateRenderTargetImages(RenderTargetVkImpl& target, IVec2 size)
+{
+    PLU_PROFILE_SCOPE("VulkanGraphicsController::CreateRenderTargetImages");
     ThreadObjectCreationContext ctx(GetMainThreadId());
     ThreadCreationLock lock(ctx);
     UInt32 infoChannels = 0;
-    VkFormat renderTargetFormat = VK_FORMAT_UNDEFINED;
-    VkFormat renderTargetFormatDepth = VK_FORMAT_UNDEFINED;
-    switch (renderTargetInfo->Type) {
+    VkFormat colorFormat = VK_FORMAT_UNDEFINED;
+    VkFormat depthFormat = VK_FORMAT_UNDEFINED;
+    switch (target.Type) {
         case RenderTargetType::COLOR1:
-            renderTargetFormat = VK_FORMAT_R8_UNORM;
+            colorFormat = VK_FORMAT_R8_UNORM;
             infoChannels = 1;
             break;
         case RenderTargetType::COLOR3:
-            renderTargetFormat = VK_FORMAT_B8G8R8A8_UNORM;
+            colorFormat = VK_FORMAT_B8G8R8A8_UNORM;
             infoChannels = 4;
             break;
         case RenderTargetType::DEPTH:
-            infoChannels = 0;
-            renderTargetFormatDepth = mPluVkContext.DepthFormat;
+            depthFormat = mPluVkContext.DepthFormat;
             break;
         case RenderTargetType::COLOR3D:
-            renderTargetFormat = VK_FORMAT_B8G8R8A8_UNORM;
-            renderTargetFormatDepth = mPluVkContext.DepthFormat;
+            colorFormat = VK_FORMAT_B8G8R8A8_UNORM;
+            depthFormat = mPluVkContext.DepthFormat;
             infoChannels = 4;
             break;
     }
-    RenderTargetVkImpl target;
-    target.Uuid = uuid;
-    if (infoChannels != 0 && renderTargetFormat != VK_FORMAT_UNDEFINED) {
-        TOwningPointer<ImageInfo> imageInfo = ImageInfo::CreateEmpty(renderTargetInfo->Width, renderTargetInfo->Height, infoChannels);
-        TUsePointer<TextureImage> image = mAppInfo->AppObjectManager->CreateObjectForThread<TextureImage>(lock,
+    if (colorFormat != VK_FORMAT_UNDEFINED) {
+        TOwningPointer<ImageInfo> imageInfo = ImageInfo::CreateEmpty(size.x, size.y, infoChannels);
+        target.Image = mAppInfo->AppObjectManager->CreateObjectForThread<TextureImage>(lock,
             imageInfo,
-            renderTargetFormat,
+            colorFormat,
             VK_IMAGE_TILING_OPTIMAL,
             VK_IMAGE_USAGE_COLOR_ATTACHMENT_BIT | VK_IMAGE_USAGE_TRANSFER_DST_BIT | VK_IMAGE_USAGE_SAMPLED_BIT,
             &mPluVkContext
         );
-        TUsePointer<TextureView> imageView = mAppInfo->AppObjectManager->CreateObjectForThread<TextureView>(lock,
-            image.GetRaw(),
+        target.View = mAppInfo->AppObjectManager->CreateObjectForThread<TextureView>(lock,
+            target.Image.GetRaw(),
             &mPluVkContext
         );
-        target.View = imageView;
-        target.Image = image;
-        TransitionImageLayout(*image->GetVulkanImage(), renderTargetFormat, VK_IMAGE_LAYOUT_UNDEFINED, VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL, &mPluVkContext);
+        TransitionImageLayout(*target.Image->GetVulkanImage(), colorFormat, VK_IMAGE_LAYOUT_UNDEFINED, VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL, &mPluVkContext);
     }
-    if (renderTargetFormatDepth != VK_FORMAT_UNDEFINED) {
-        TOwningPointer<ImageInfo> imageInfo = ImageInfo::CreateEmpty(renderTargetInfo->Width, renderTargetInfo->Height);
-        TUsePointer<TextureImage> image = mAppInfo->AppObjectManager->CreateObjectForThread<TextureImage>(lock,
+    if (depthFormat != VK_FORMAT_UNDEFINED) {
+        TOwningPointer<ImageInfo> imageInfo = ImageInfo::CreateEmpty(size.x, size.y);
+        target.DepthImage = mAppInfo->AppObjectManager->CreateObjectForThread<TextureImage>(lock,
             imageInfo,
-            renderTargetFormatDepth,
+            depthFormat,
             VK_IMAGE_TILING_OPTIMAL,
             VK_IMAGE_USAGE_DEPTH_STENCIL_ATTACHMENT_BIT | VK_IMAGE_USAGE_SAMPLED_BIT,
             &mPluVkContext
         );
-        target.DepthImage = image;
         TextureViewCreateInfo viewCi;
         viewCi.Aspect = TextureViewAspect::Depth;
-        TUsePointer<TextureView> imageView = mAppInfo->AppObjectManager->CreateObjectForThread<TextureView>(lock,
-            image.GetRaw(),
+        target.DepthView = mAppInfo->AppObjectManager->CreateObjectForThread<TextureView>(lock,
+            target.DepthImage.GetRaw(),
             &mPluVkContext,
             viewCi
         );
-        target.DepthView = imageView;
+        // The preview may sample the depth before anything has been rendered into it.
+        TransitionImageLayout(*target.DepthImage->GetVulkanImage(), depthFormat, VK_IMAGE_LAYOUT_UNDEFINED, VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL, &mPluVkContext, true);
     }
-    mRenderTargets.Insert(uuid, target);
-    PLU_CORE_INFO("VkAPI Render Target Created!");
-    return uuid;
 }
 
 void Plu::VulkanGraphicsController::ResizeRenderTarget(PluUUID renderTargetUUID, int w, int h)
@@ -868,40 +925,84 @@ void Plu::VulkanGraphicsController::ReleaseRenderTarget(PluUUID renderTargetUUID
     mTargetsToDestroy.PushBack({0, target});
 }
 
-ImTextureID Plu::VulkanGraphicsController::GetImGuiTexture(PluUUIDType renderTarget)
+Plu::TUsePointer<Plu::TextureView> Plu::VulkanGraphicsController::CreatePreviewView(
+    const TUsePointer<TextureImage>& image, TextureViewAspect aspect, TextureViewSwizzle swizzle)
 {
-    if (!mRenderTargets.Contains(renderTarget)) {
+    ThreadObjectCreationContext ctx(GetMainThreadId());
+    ThreadCreationLock lock(ctx);
+    TextureViewCreateInfo viewCi;
+    viewCi.Aspect = aspect;
+    viewCi.Swizzle = swizzle;
+    return mAppInfo->AppObjectManager->CreateObjectForThread<TextureView>(lock, image.GetRaw(), &mPluVkContext, viewCi);
+}
+
+ImTextureID Plu::VulkanGraphicsController::GetImGuiTexture(PluUUIDType renderTarget, RenderTargetChannel channel)
+{
+    RenderTargetVkImpl impl;
+    if (!mRenderTargets.Find(renderTarget, impl)) {
         PLU_CORE_ERROR("Invalid Render Target UUID!");
         return ImTextureID_Invalid;
     }
-    RenderTargetVkImpl impl;
-    mRenderTargets.Find(renderTarget, impl);
-    if (!impl.DepthViewImGui && impl.HasDepth() && !impl.HasColor()) {
-        ThreadObjectCreationContext ctx(GetMainThreadId());
-        ThreadCreationLock lock(ctx);
-        TextureViewCreateInfo viewCi;
-        viewCi.Aspect = TextureViewAspect::Depth;
-        viewCi.Swizzle = TextureViewSwizzle::AllFromR;
-        TUsePointer<TextureView> imageView = mAppInfo->AppObjectManager->CreateObjectForThread<TextureView>(lock,
-            impl.DepthImage.GetRaw(),
-            &mPluVkContext,
-            viewCi
-        );
-        impl.DepthViewImGui = imageView;
-        mRenderTargets.InsertOrAssign(renderTarget, impl);
+    TUsePointer<TextureView> view = impl.View;
+    if (!impl.HasColor()) {
+        if (!impl.DepthViewImGui) {
+            impl.DepthViewImGui = CreatePreviewView(impl.DepthImage, TextureViewAspect::Depth, TextureViewSwizzle::AllFromR);
+            mRenderTargets.InsertOrAssign(renderTarget, impl);
+        }
+        view = impl.DepthViewImGui;
+    } else if (channel != RenderTargetChannel::RGB) {
+        constexpr TextureViewSwizzle swizzles[] = {TextureViewSwizzle::AllFromR, TextureViewSwizzle::AllFromG, TextureViewSwizzle::AllFromB};
+        const UInt32 index = static_cast<UInt32>(channel) - static_cast<UInt32>(RenderTargetChannel::R);
+        if (!impl.ChannelViewsImGui[index]) {
+            impl.ChannelViewsImGui[index] = CreatePreviewView(impl.Image, TextureViewAspect::Color, swizzles[index]);
+            mRenderTargets.InsertOrAssign(renderTarget, impl);
+        }
+        view = impl.ChannelViewsImGui[index];
     }
-    return mImGuiRendererBackend->CreateTextureForImGui(impl.DepthViewImGui ? *impl.DepthViewImGui->GetVulkanImageView() : *impl.View->GetVulkanImageView());
+    return mImGuiRendererBackend->CreateTextureForImGui(*view->GetVulkanImageView());
 }
+
+void Plu::VulkanGraphicsController::DrawRenderTargetDepth(ImDrawList* drawList, PluUUIDType renderTarget,
+    const Vec2& min, const Vec2& max, const Vec2& range)
+{
+    RenderTargetVkImpl impl;
+    if (!mRenderTargets.Find(renderTarget, impl) || !impl.HasDepth()) {
+        PLU_CORE_ERROR("Render target has no depth to draw!");
+        return;
+    }
+    const TUsePointer<GraphicsPipeline> pipeline = FindPipeline(mDepthPreviewShaderUuid.load(), SwapchainImageFormat, VK_FORMAT_UNDEFINED);
+    if (!pipeline) {
+        // Does nothing when the shader is already on its way.
+        TUsePointer<ShaderInfo> shaderInfo = mAppInfo->AppAssetManager->GetAssetData(EngineAssets::DepthPreview);
+        if (shaderInfo) mAppInfo->AppShaderManager->LoadShader(shaderInfo, SpecialShader::DepthPreview);
+        // The worker finishing the compilation does not ask for a frame.
+        RequestRedrawAfter(0.1f);
+        return;
+    }
+    mImGuiRendererBackend->DrawDepthImage(drawList, pipeline->GetPipeline(), *impl.DepthView->GetVulkanImageView(), min, max, range);
+}
+
 DynamicArray<Plu::RenderTargetUIInfo> Plu::VulkanGraphicsController::GetRenderTargetsInfo()
 {
+    PLU_PROFILE_SCOPE("VulkanGraphicsController::GetRenderTargetsInfo");
     DynamicArray<RenderTargetUIInfo> infos;
     mRenderTargets.ForEach([&infos](PluUUIDType uuid, RenderTargetVkImpl impl) {
-        bool hasDepth = impl.DepthImage && impl.DepthView;
-        bool hasColor = impl.Image && impl.View;
-        RenderTargetUIInfo info;
-        info.HasColor = hasColor;
-        info.HasDepth = hasDepth;
+        RenderTargetUIInfo info{};
         info.UUID = uuid;
+        info.Name = impl.Name;
+        info.Type = impl.Type;
+        info.HasColor = impl.HasColor();
+        info.HasDepth = impl.HasDepth();
+        if (info.HasColor) {
+            info.ColorFormat = GetFormatName(impl.Image->GetImageFormat());
+            info.MemoryBytes += impl.Image->GetAllocationSize();
+        }
+        if (info.HasDepth) {
+            info.DepthFormat = GetFormatName(impl.DepthImage->GetImageFormat());
+            info.MemoryBytes += impl.DepthImage->GetAllocationSize();
+        }
+        const TUsePointer<TextureImage> sizeSource = info.HasColor ? impl.Image : impl.DepthImage;
+        info.Size = IVec2(sizeSource->GetInfo()->GetWidth(), sizeSource->GetInfo()->GetHeight());
         infos.PushBack(info);
     });
     return infos;
@@ -926,7 +1027,8 @@ void Plu::VulkanGraphicsController::RenderView(Plu::RenderView *renderView)
     TUsePointer<TextureImage> image;
     TUsePointer<TextureView> view;
     RenderTargetVkImpl targetImpl;
-    mRenderTargets.Find(renderView->TargetID, targetImpl);
+    // A panel can request a view and release its target within the same frame (closing a viewport).
+    if (!mRenderTargets.Find(renderView->TargetID, targetImpl)) return;
 
     TUsePointer<TextureImage> colorImage = targetImpl.Image;
     TUsePointer<TextureView> colorView = targetImpl.View;
@@ -1246,6 +1348,7 @@ void Plu::VulkanGraphicsController::Init(TUsePointer<SceneRenderer> sceneRendere
         AllocateDescriptorSet();
 
         CreatePipelineLayout();
+        CreateDepthPreviewPipelineLayout();
 
         CreateCommandPool();
         AllocateCommandBuffers();
@@ -1344,79 +1447,32 @@ void Plu::VulkanGraphicsController::RenderWindow(UInt32 window, UInt32 imageIdx)
 
 void Plu::VulkanGraphicsController::ResizeRenderTargetImpl(PluUUID uuid, IVec2 size)
 {
-    TUsePointer<TextureImage> image;
-    TUsePointer<TextureView> view;
-    RenderTargetVkImpl targetImpl;
-    if (!mRenderTargets.Find(uuid, targetImpl)) {
+    RenderTargetVkImpl oldTarget;
+    if (!mRenderTargets.Find(uuid, oldTarget)) {
         PLU_CORE_ERROR("Something went seriously wrong!");
         return;
     }
-    view = targetImpl.View;
-    image = targetImpl.Image;
-    bool hasDepth = targetImpl.DepthImage && targetImpl.DepthView;
-    VkFormat oldFormat = image->GetImageFormat();
-    mTargetsToDestroy.PushBack({0, targetImpl});
-    mRenderTargets.Remove(uuid);
-    image = nullptr;
-    view = nullptr;
-    TOwningPointer<ImageInfo> imageInfo = ImageInfo::CreateEmpty(size.x, size.y, 4);
-
-    EngineObjectHandle imageH = mAppInfo->AppObjectManager->CreateObject<TextureImage>(
-        imageInfo,
-        oldFormat,
-        VK_IMAGE_TILING_OPTIMAL,
-        VK_IMAGE_USAGE_COLOR_ATTACHMENT_BIT | VK_IMAGE_USAGE_TRANSFER_DST_BIT | VK_IMAGE_USAGE_SAMPLED_BIT,
-        &mPluVkContext
-    );
-    image = mAppInfo->AppObjectManager->GetObjectAsUser<TextureImage>(imageH);
-    EngineObjectHandle viewH = mAppInfo->AppObjectManager->CreateObject<TextureView>(
-        image.GetRaw(),
-        &mPluVkContext
-    );
-    view = mAppInfo->AppObjectManager->GetObjectAsUser<TextureView>(viewH);
-    TransitionImageLayout(*image->GetVulkanImage(), oldFormat, VK_IMAGE_LAYOUT_UNDEFINED, VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL, &mPluVkContext);
-    RenderTargetVkImpl targetNew;
-    targetNew.View = view;
-    targetNew.Image = image;
-    targetNew.Uuid = uuid;
-    if (hasDepth) {
-        TOwningPointer<ImageInfo> imageInfoDepth = ImageInfo::CreateEmpty(size.x, size.y);
-        EngineObjectHandle imageHD = mAppInfo->AppObjectManager->CreateObject<TextureImage>(
-            imageInfoDepth,
-            mPluVkContext.DepthFormat,
-            VK_IMAGE_TILING_OPTIMAL,
-            VK_IMAGE_USAGE_DEPTH_STENCIL_ATTACHMENT_BIT | VK_IMAGE_USAGE_SAMPLED_BIT,
-            &mPluVkContext
-        );
-        targetNew.DepthImage = mAppInfo->AppObjectManager->GetObjectAsUser<TextureImage>(imageHD);
-        TextureViewCreateInfo viewCi;
-        viewCi.Aspect = TextureViewAspect::Depth;
-        EngineObjectHandle viewHD = mAppInfo->AppObjectManager->CreateObject<TextureView>(
-            targetNew.DepthImage.GetRaw(),
-            &mPluVkContext,
-            viewCi
-        );
-        targetNew.DepthView = mAppInfo->AppObjectManager->GetObjectAsUser<TextureView>(viewHD);
-        if (targetImpl.DepthViewImGui) {
-            TextureViewCreateInfo viewCiIm;
-            viewCiIm.Aspect = TextureViewAspect::Depth;
-            viewCiIm.Swizzle = TextureViewSwizzle::AllFromR;
-            EngineObjectHandle viewHDIm = mAppInfo->AppObjectManager->CreateObject<TextureView>(
-                targetNew.DepthImage.GetRaw(),
-                &mPluVkContext,
-                viewCiIm
-            );
-            targetNew.DepthViewImGui = mAppInfo->AppObjectManager->GetObjectAsUser<TextureView>(viewHDIm);
-        }
-    }
-    mRenderTargets.Insert(uuid, targetNew);
+    mTargetsToDestroy.PushBack({0, oldTarget});
+    RenderTargetVkImpl newTarget;
+    newTarget.Uuid = uuid;
+    newTarget.Name = oldTarget.Name;
+    newTarget.Type = oldTarget.Type;
+    CreateRenderTargetImages(newTarget, size);
+    mRenderTargets.InsertOrAssign(uuid, newTarget);
 }
 
 void Plu::VulkanGraphicsController::DestroyRenderTarget(RenderTargetVkImpl rtVkImpl) {
-    mImGuiRendererBackend->DestroyTextureForImGui(rtVkImpl.DepthViewImGui ? *rtVkImpl.DepthViewImGui->GetVulkanImageView() : *rtVkImpl.View->GetVulkanImageView());
+    const auto destroyView = [this](const TUsePointer<TextureView>& view) {
+        if (!view) return;
+        // On shutdown the ImGui backend is already gone, together with its descriptors.
+        if (mImGuiRendererBackend) mImGuiRendererBackend->DestroyTextureForImGui(*view->GetVulkanImageView());
+        mAppInfo->AppObjectManager->DestroyObject(view->GetObjectHandle());
+    };
+    destroyView(rtVkImpl.View);
+    destroyView(rtVkImpl.DepthView);
+    destroyView(rtVkImpl.DepthViewImGui);
+    for (const TUsePointer<TextureView>& view : rtVkImpl.ChannelViewsImGui) destroyView(view);
     if (rtVkImpl.Image) mAppInfo->AppObjectManager->DestroyObject(rtVkImpl.Image->GetObjectHandle());
-    if (rtVkImpl.View) mAppInfo->AppObjectManager->DestroyObject(rtVkImpl.View->GetObjectHandle());
-    if (rtVkImpl.DepthView) mAppInfo->AppObjectManager->DestroyObject(rtVkImpl.DepthView->GetObjectHandle());
     if (rtVkImpl.DepthImage) mAppInfo->AppObjectManager->DestroyObject(rtVkImpl.DepthImage->GetObjectHandle());
 }
 
@@ -1620,16 +1676,12 @@ void Plu::VulkanGraphicsController::Shutdown()
 {
     if (mPluVkContext.LogicalDevice) WaitDeviceIdle(&mPluVkContext);
 
-    mRenderTargets.ForEach([this](UInt64 idx, RenderTargetVkImpl img) {
-        if (img.View) mAppInfo->AppObjectManager->DestroyObject(img.View->GetObjectHandle());
-        if (img.Image) mAppInfo->AppObjectManager->DestroyObject(img.Image->GetObjectHandle());
-        if (img.DepthView) mAppInfo->AppObjectManager->DestroyObject(img.DepthView->GetObjectHandle());
-        if (img.DepthImage) mAppInfo->AppObjectManager->DestroyObject(img.DepthImage->GetObjectHandle());
+    mRenderTargets.ForEach([this](UInt64 idx, RenderTargetVkImpl target) {
+        DestroyRenderTarget(target);
     });
     mRenderTargets.Clear();
     for (const std::pair<UInt8, RenderTargetVkImpl>& retiredTarget : mTargetsToDestroy) {
-        mAppInfo->AppObjectManager->DestroyObject(retiredTarget.second.View->GetObjectHandle());
-        mAppInfo->AppObjectManager->DestroyObject(retiredTarget.second.Image->GetObjectHandle());
+        DestroyRenderTarget(retiredTarget.second);
     }
     mTargetsToDestroy.Clear();
 

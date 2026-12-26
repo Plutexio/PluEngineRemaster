@@ -30,6 +30,7 @@ namespace Plu
         TUsePointer<ImageInfo> GetInfo();
         VkImage* GetVulkanImage();
         VkFormat GetImageFormat();
+        UInt64 GetAllocationSize() const; // Bytes of GPU memory behind the image
 
         TOwningPointer<ImageInfo> GetInfoAsOwner();
     };

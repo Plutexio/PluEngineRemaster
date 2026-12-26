@@ -45,6 +45,8 @@ namespace Plu
         VkDebugUtilsMessengerEXT DebugMessenger = VK_NULL_HANDLE;
         HashMap<UInt32, PluVkWindowContext> WindowContexts; //Per window ID
         VkPipelineLayout PipelineLayout;
+        VkDescriptorSetLayout ImGuiTextureSetLayout = VK_NULL_HANDLE; // One sampled image, as ImGui binds textures
+        VkPipelineLayout DepthPreviewPipelineLayout = VK_NULL_HANDLE;
         VkPhysicalDevice PhysicalDevice;
         VkDevice LogicalDevice;
         VkQueue GraphicsQueue;

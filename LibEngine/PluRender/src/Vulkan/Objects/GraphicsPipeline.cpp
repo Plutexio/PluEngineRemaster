@@ -19,6 +19,7 @@ void Plu::GraphicsPipeline::Init(GraphicsPipelineState *graphicsPipelineState, P
 {
     mVkContext = vkContext;
 
+    const bool isDepthPreview = graphicsPipelineState->Shader->PipelineKind == GraphicsPipelineKind::DepthPreview;
     const bool hasColor = graphicsPipelineState->ColorFormat != VK_FORMAT_UNDEFINED;
     const bool hasDepth = graphicsPipelineState->DepthFormat != VK_FORMAT_UNDEFINED;
 
@@ -57,10 +58,14 @@ void Plu::GraphicsPipeline::Init(GraphicsPipelineState *graphicsPipelineState, P
     vertexInputStateCreateInfo.pVertexBindingDescriptions = &bindingDescription;
     vertexInputStateCreateInfo.vertexAttributeDescriptionCount = static_cast<UInt32>(attributeDescriptions.Size());
     vertexInputStateCreateInfo.pVertexAttributeDescriptions = attributeDescriptions.Data();
+    if (isDepthPreview) {
+        vertexInputStateCreateInfo.vertexBindingDescriptionCount = 0;
+        vertexInputStateCreateInfo.vertexAttributeDescriptionCount = 0;
+    }
 
     VkPipelineInputAssemblyStateCreateInfo inputAssemblyCreateInfo{};
     inputAssemblyCreateInfo.sType = VK_STRUCTURE_TYPE_PIPELINE_INPUT_ASSEMBLY_STATE_CREATE_INFO;
-    inputAssemblyCreateInfo.topology = VK_PRIMITIVE_TOPOLOGY_TRIANGLE_LIST;
+    inputAssemblyCreateInfo.topology = isDepthPreview ? VK_PRIMITIVE_TOPOLOGY_TRIANGLE_STRIP : VK_PRIMITIVE_TOPOLOGY_TRIANGLE_LIST;
     inputAssemblyCreateInfo.primitiveRestartEnable = VK_FALSE;
 
     VkPipelineViewportStateCreateInfo viewportStateCreateInfo{};
@@ -118,7 +123,7 @@ void Plu::GraphicsPipeline::Init(GraphicsPipelineState *graphicsPipelineState, P
     pipelineCreateInfo.pDepthStencilState = &depthStencilState;
     pipelineCreateInfo.pColorBlendState = &colorBlendingCreateInfo;
     pipelineCreateInfo.pDynamicState = &dynamicStateCreateInfo;
-    pipelineCreateInfo.layout = mVkContext->PipelineLayout;
+    pipelineCreateInfo.layout = isDepthPreview ? mVkContext->DepthPreviewPipelineLayout : mVkContext->PipelineLayout;
 
     pipelineCreateInfo.pNext = &renderingCreateInfo;
     pipelineCreateInfo.renderPass = VK_NULL_HANDLE;

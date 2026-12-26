@@ -124,6 +124,7 @@ add_executable(PluEditor WIN32 ${SOURCES_REFLECTION}
         ./Panels/EditorPanel.h
         ./Panels/EditorPanelManager.h
         DefinedPanels/TextureViewerPanel.h
+        Utils/ImageViewNavigation.h
         DefinedPanels/TextureViewerPanel.cpp
         Managers/Assets/EditorAssetCreator.cpp
         Managers/Assets/EditorAssetCreator.h

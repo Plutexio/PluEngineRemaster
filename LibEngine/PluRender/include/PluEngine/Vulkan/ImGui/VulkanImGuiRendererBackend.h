@@ -2,10 +2,12 @@
 #define PLUENGINE_VULKANIMGUIRENDERERBACKEND_H
 
 #include "PluEngine/Render/ImGui/ImGuiRendererBackend.h"
+#include "PluEngine/PluTypes.h"
 #include "PluEngine/Vulkan/CoreVk.h"
 #include "PluSTL/HashMap/HashMap.h"
 
 struct ImDrawData;
+struct ImDrawList;
 
 namespace Plu
 {
@@ -19,15 +21,20 @@ namespace Plu
         PluVkContext* mContext = nullptr;
         VkFormat mFormat;
         VkDescriptorPool mSharedDescriptorPool = VK_NULL_HANDLE;
-        VkDescriptorSetLayout mDescriptorSetLayout = nullptr;
         UInt32 mContextsCreatedThisSession = 0;
         HashMap<UInt32, ImGuiContext*> mContextsWithUndrawnData;
 
         HashMap<VkImageView, VkDescriptorSet> mTextureIDCache;
 
         void CreateSharedDescriptorPool();
-        void CreateTextureSetLayout();
     public:
+        // Push constants of the DepthPreview shader.
+        struct DepthPreviewConstants
+        {
+            Vec4 Rect;
+            Vec2 Range;
+        };
+
         static constexpr UInt32 kMaxImGuiContextsPerSession = 1024;
 
         VulkanImGuiRendererBackend(PluVkContext* context, VkFormat format);
@@ -45,6 +52,10 @@ namespace Plu
 
         ImTextureID CreateTextureForImGui(VkImageView view);
         void DestroyTextureForImGui(VkImageView view);
+
+        // Queues a depth image into the draw list, depth range.x..range.y shown as black..white.
+        // Goes through a draw callback: ImGui's own shader can only multiply the sampled color.
+        void DrawDepthImage(ImDrawList* drawList, VkPipeline depthPreviewPipeline, VkImageView view, const Vec2& min, const Vec2& max, const Vec2& range);
     };
 }
 

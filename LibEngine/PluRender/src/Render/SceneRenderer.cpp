@@ -164,6 +164,7 @@ void Plu::SceneRenderer::RenderScene(TUsePointer<SceneWorld> world, DynamicArray
             info.Height = kDirLightViewSize;
             info.Width = kDirLightViewSize;
             info.Type = RenderTargetType::DEPTH;
+            info.Name = String::Format("Dir Light Shadow {0}", idx);
             PluUUID newTargetUuid = mAppInfo->AppGraphicsApiController->CreateRenderTarget(&info);
             mDirLightTargets.PushBack(newTargetUuid);
         }

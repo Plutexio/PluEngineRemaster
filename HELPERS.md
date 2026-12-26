@@ -395,6 +395,18 @@ render handoff); what is left here is API-agnostic. Camera constants: `kCameraNe
 | `void AppendConeWireframe(OutLineVerts, apex, dir, range, halfAngleRad, color, segments = 24, maxHalfAngleRad = π/2 - 0.01)` | Appends a cone wireframe (base circle + 4 spokes from the apex) to a line buffer, interleaved pos(3)+color(3) — the physics debug format. The rim lies on the **sphere** of radius `range`, not on a flat cap. The half-angle is clamped to `maxHalfAngleRad` (just under 90° by default, the spot light limit); pass up to `π` for cones wider than a hemisphere (particle launch cones). |
 | `void AppendSphereWireframe(OutLineVerts, center, radius, color, segments = 32)` | Sphere wireframe as three axis-aligned great circles, same line format as `AppendConeWireframe`. Both are the low-level builders behind `DebugDrawAdapter::DrawDebugCone/DrawDebugSphere` — to draw into a scene, use the adapter (section Physics → Debug drawing), not these directly. |
 
+### Render target previews — `GraphicsApiController`, `Editor/Utils/ImageViewNavigation.h`
+
+Main thread only. Used by the **Render / GPU** panel (target list) and the **Texture Viewer**.
+
+| Symbol | Description |
+|---|---|
+| `String RenderTargetInfo::Name` | Name shown in the editor; set it for every target you create. Empty gives `Render Target <id>`. |
+| `DynamicArray<RenderTargetUIInfo> GetRenderTargetsInfo()` | Every live target: id, name, type, size, formats, allocated GPU memory. Unordered. |
+| `ImTextureID GetImGuiTexture(PluUUIDType, RenderTargetChannel = RGB)` | Texture for `ImGui::Image`; `R` / `G` / `B` show one channel as grayscale. A depth-only target gives its depth. Ask every frame, never store the id: a resize replaces it. |
+| `void DrawRenderTargetDepth(ImDrawList*, PluUUIDType, const Vec2& min, const Vec2& max, const Vec2& range)` | Adds the depth of a target to a draw list with `range.x..range.y` stretched to black..white (camera depth is nearly white without it). Works for `COLOR3D` and `DEPTH`. Uses the engine shader `EngineAssets/Shaders/DepthPreview.slang` (`SpecialShader::DepthPreview`): loaded on the first call, hot-reloadable. |
+| `struct ImageViewNavigation` | Zoom and pan state for an image in a panel: `Update` (fit that follows the panel size), `ZoomAt` (keeps the point under the cursor), `PanBy`, `SetZoom`, `GetImageMin`. |
+
 ### Mesh bounding boxes — `PluEngine/AssetTypes/MeshBounds.h`, mesh components
 
 | Symbol | Description |

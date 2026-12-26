@@ -64,6 +64,7 @@ void Plu::StaticMeshViewportPanel::EnsureRenderTargetFits(ImVec2 imageSize)
 	if (mRenderTargetID == 0) {
 		RenderTargetInfo targetInfo{};
 		targetInfo.Type = RenderTargetType::COLOR3;
+		targetInfo.Name = "Static Mesh Viewport";
 		targetInfo.Width = targetSize.x;
 		targetInfo.Height = targetSize.y;
 		mRenderTargetID = gApplicationInfo->AppGraphicsApiController->CreateRenderTarget(&targetInfo);
