@@ -47,8 +47,12 @@ namespace Plu
 
         TUsePointer<TextureImage> DepthImage;
         TUsePointer<TextureView> DepthView;
+        TUsePointer<TextureView> DepthViewImGui;
 
         PluUUID Uuid;
+
+        bool HasColor() const;
+        bool HasDepth() const;
     };
 
     PLU_CLASS()

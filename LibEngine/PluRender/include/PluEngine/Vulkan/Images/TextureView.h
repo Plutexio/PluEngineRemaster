@@ -11,6 +11,32 @@
 
 namespace Plu
 {
+    PLU_ENUM(PyNamespace=Plu)
+    enum class TextureViewSwizzle
+    {
+        None,
+        AllFromR,
+        AllFromG,
+        AllFromB
+    };
+
+    PLU_ENUM(PyNamespace=Plu)
+    enum class TextureViewAspect
+    {
+        Color,
+        Depth,
+        DepthStencil
+    };
+
+    PLU_STRUCT()
+    struct  PLURENDER_API TextureViewCreateInfo
+    {
+        REFLECTION_BODY_TEXTUREVIEWCREATEINFO()
+
+        TextureViewSwizzle Swizzle = TextureViewSwizzle::None;
+        TextureViewAspect Aspect = TextureViewAspect::Color;
+    };
+
     PLU_CLASS(Abstract)
     class PLURENDER_API TextureView : public EngineObject
     {
@@ -19,8 +45,8 @@ namespace Plu
         VkImageView mImageView;
         PluVkContext* mContext;
     public:
-        TextureView(TextureImage* textureImage, PluVkContext* context, VkImageAspectFlags aspectFlags = VK_IMAGE_ASPECT_COLOR_BIT);
-        TextureView(VkImage image, VkFormat format, PluVkContext* context, VkImageAspectFlags aspectFlags = VK_IMAGE_ASPECT_COLOR_BIT);
+        TextureView(TextureImage* textureImage, PluVkContext* context, TextureViewCreateInfo createInfo = {});
+        TextureView(VkImage image, VkFormat format, PluVkContext* context, TextureViewCreateInfo createInfo = {});
         ~TextureView();
 
         VkImageView* GetVulkanImageView();

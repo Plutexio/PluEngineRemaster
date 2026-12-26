@@ -140,6 +140,15 @@ namespace
     }
 }
 
+bool Plu::RenderTargetVkImpl::HasColor() const
+{
+    return Image && View;
+}
+bool Plu::RenderTargetVkImpl::HasDepth() const
+{
+    return DepthView && DepthImage;
+}
+
 void Plu::VulkanGraphicsController::CreateInstance()
 {
     PLU_PROFILE_SCOPE("VkAPI::CreateInstance");
@@ -828,10 +837,12 @@ Plu::PluUUID Plu::VulkanGraphicsController::CreateRenderTarget(
             &mPluVkContext
         );
         target.DepthImage = image;
+        TextureViewCreateInfo viewCi;
+        viewCi.Aspect = TextureViewAspect::Depth;
         TUsePointer<TextureView> imageView = mAppInfo->AppObjectManager->CreateObjectForThread<TextureView>(lock,
             image.GetRaw(),
             &mPluVkContext,
-            VK_IMAGE_ASPECT_DEPTH_BIT
+            viewCi
         );
         target.DepthView = imageView;
     }
@@ -865,7 +876,21 @@ ImTextureID Plu::VulkanGraphicsController::GetImGuiTexture(PluUUIDType renderTar
     }
     RenderTargetVkImpl impl;
     mRenderTargets.Find(renderTarget, impl);
-    return mImGuiRendererBackend->CreateTextureForImGui(*impl.View->GetVulkanImageView());
+    if (!impl.DepthViewImGui && impl.HasDepth() && !impl.HasColor()) {
+        ThreadObjectCreationContext ctx(GetMainThreadId());
+        ThreadCreationLock lock(ctx);
+        TextureViewCreateInfo viewCi;
+        viewCi.Aspect = TextureViewAspect::Depth;
+        viewCi.Swizzle = TextureViewSwizzle::AllFromR;
+        TUsePointer<TextureView> imageView = mAppInfo->AppObjectManager->CreateObjectForThread<TextureView>(lock,
+            impl.DepthImage.GetRaw(),
+            &mPluVkContext,
+            viewCi
+        );
+        impl.DepthViewImGui = imageView;
+        mRenderTargets.InsertOrAssign(renderTarget, impl);
+    }
+    return mImGuiRendererBackend->CreateTextureForImGui(impl.DepthViewImGui ? *impl.DepthViewImGui->GetVulkanImageView() : *impl.View->GetVulkanImageView());
 }
 DynamicArray<Plu::RenderTargetUIInfo> Plu::VulkanGraphicsController::GetRenderTargetsInfo()
 {
@@ -1364,20 +1389,35 @@ void Plu::VulkanGraphicsController::ResizeRenderTargetImpl(PluUUID uuid, IVec2 s
             &mPluVkContext
         );
         targetNew.DepthImage = mAppInfo->AppObjectManager->GetObjectAsUser<TextureImage>(imageHD);
-         EngineObjectHandle viewHD = mAppInfo->AppObjectManager->CreateObject<TextureView>(
+        TextureViewCreateInfo viewCi;
+        viewCi.Aspect = TextureViewAspect::Depth;
+        EngineObjectHandle viewHD = mAppInfo->AppObjectManager->CreateObject<TextureView>(
             targetNew.DepthImage.GetRaw(),
             &mPluVkContext,
-            VK_IMAGE_ASPECT_DEPTH_BIT
+            viewCi
         );
         targetNew.DepthView = mAppInfo->AppObjectManager->GetObjectAsUser<TextureView>(viewHD);
+        if (targetImpl.DepthViewImGui) {
+            TextureViewCreateInfo viewCiIm;
+            viewCiIm.Aspect = TextureViewAspect::Depth;
+            viewCiIm.Swizzle = TextureViewSwizzle::AllFromR;
+            EngineObjectHandle viewHDIm = mAppInfo->AppObjectManager->CreateObject<TextureView>(
+                targetNew.DepthImage.GetRaw(),
+                &mPluVkContext,
+                viewCiIm
+            );
+            targetNew.DepthViewImGui = mAppInfo->AppObjectManager->GetObjectAsUser<TextureView>(viewHDIm);
+        }
     }
     mRenderTargets.Insert(uuid, targetNew);
 }
 
 void Plu::VulkanGraphicsController::DestroyRenderTarget(RenderTargetVkImpl rtVkImpl) {
-    mImGuiRendererBackend->DestroyTextureForImGui(*rtVkImpl.View->GetVulkanImageView());
-    mAppInfo->AppObjectManager->DestroyObject(rtVkImpl.Image->GetObjectHandle());
-    mAppInfo->AppObjectManager->DestroyObject(rtVkImpl.View->GetObjectHandle());
+    mImGuiRendererBackend->DestroyTextureForImGui(rtVkImpl.DepthViewImGui ? *rtVkImpl.DepthViewImGui->GetVulkanImageView() : *rtVkImpl.View->GetVulkanImageView());
+    if (rtVkImpl.Image) mAppInfo->AppObjectManager->DestroyObject(rtVkImpl.Image->GetObjectHandle());
+    if (rtVkImpl.View) mAppInfo->AppObjectManager->DestroyObject(rtVkImpl.View->GetObjectHandle());
+    if (rtVkImpl.DepthView) mAppInfo->AppObjectManager->DestroyObject(rtVkImpl.DepthView->GetObjectHandle());
+    if (rtVkImpl.DepthImage) mAppInfo->AppObjectManager->DestroyObject(rtVkImpl.DepthImage->GetObjectHandle());
 }
 
 bool Plu::VulkanGraphicsController::IsMeshLoaded(PluUUID uuid, bool skeletal)
