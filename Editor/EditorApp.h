@@ -20,7 +20,7 @@ namespace Plu
         TOwningPointer<EditorPanelManager> mPanelManager;
         TOwningPointer<EditorProjectManager> mEditorProjectManager;
         // Seconds since the script watchers were last polled. Time based, not a frame
-        // counter: under power saving frames stop coming, the watchers must not.
+        // counter, so the interval does not depend on the frame rate.
         float mFileWatchTimer = 0.0f;
         void PollFileWatchers(float deltaTime);
         //This for passa on GH
@@ -43,8 +43,6 @@ namespace Plu
         void OnPostInit() override;
         void OnShutdown() override;
         void OnTick(float deltaTime) override;
-        void OnIdleTick(float deltaTime) override;
-        bool WantsContinuousFrames() override;
 
         void OnRequestedGameExit() override;
 

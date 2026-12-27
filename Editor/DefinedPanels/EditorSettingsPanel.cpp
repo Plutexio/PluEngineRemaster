@@ -9,7 +9,6 @@
 #include "EditorSettings/EditorSettings.h"
 #include "EditorSettings/EditorSettingsManager.h"
 #include "PluEngine/Application.h"
-#include "PluEngine/FrameDemand.h"
 #include "PluEngine/Platform/Window.h"
 #include "PluEngine/PluUtils.h"
 #include "PluEngine/Core/Widgets/Combo.h"
@@ -97,7 +96,7 @@ void Plu::EditorSettingsPanel::PersistDisplaySettings() {
 }
 
 bool Plu::EditorSettingsPanel::IsDisplayProperty(const String &name) {
-  return name == "VSync" || name == "PowerSaving" || name == "WindowMode" ||
+  return name == "VSync" || name == "WindowMode" ||
          name == "FullscreenWidth" || name == "FullscreenHeight";
 }
 
@@ -112,15 +111,6 @@ void Plu::EditorSettingsPanel::DrawDisplaySection() {
     EditorSettingsManager::GetInstance()->GetSettings()->VSync = vsyncEnabled;
     PersistDisplaySettings();
   }
-
-  EditorSettings *settings =
-      EditorSettingsManager::GetInstance()->GetSettings();
-  if (ImGui::Checkbox("Power Saving", &settings->PowerSaving)) {
-    SetPowerSavingEnabled(settings->PowerSaving);
-    PersistDisplaySettings();
-  }
-  ImGui::SetItemTooltip("Redraw the editor only when something changes instead of every frame.\n"
-                        "Play mode always runs at full frame rate.");
 
   if (!mModesCached) {
     RefreshDisplayModes();

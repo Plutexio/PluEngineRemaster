@@ -3,7 +3,6 @@
 //
 
 #include "PluEngine/AssetCore/EngineAssetManager.h"
-#include "PluEngine/FrameDemand.h"
 
 #include "PluEngine/Core/ApplicationInfo.h"
 #include "PluEngine/Timer.h"
@@ -307,7 +306,6 @@ void Plu::EngineAssetManager::LoadAssetDescriptor(Path assetPath)
     // and create engine objects, so off main only the disk read happens here.
     if (!IsOnMainThread()) {
         mPendingDescriptors.PushBack(std::move(header));
-        RequestRedraw();
         return;
     }
     UInt64 uuidToSend = RegisterAssetDescriptor(header);
@@ -426,10 +424,8 @@ void Plu::EngineAssetManager::RequestAssetDataLoad(PluUUID uuid)
     // Callable from any thread (typically the render thread on a GetAssetDataNoLoad miss).
     // Cheap fast-out if already loaded so we don't queue work the main thread would no-op.
     if (IsAssetLoaded(uuid)) return;
-    // Returns false when the same UUID is already pending — that is the whole dedupe. A new
-    // request also asks for frames: Main may be asleep (power saving), and whoever missed the
-    // asset needs another frame once it is in.
-    if (mPendingLoadRequests.Insert(uuid.getUUID())) RequestRedraw();
+    // Returns false when the same UUID is already pending — that is the whole dedupe.
+    mPendingLoadRequests.Insert(uuid.getUUID());
 }
 
 void Plu::EngineAssetManager::ProcessPendingLoads()

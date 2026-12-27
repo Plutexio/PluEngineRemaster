@@ -3,7 +3,6 @@
 //
 
 #include "RenderGpuStatsPanel.h"
-#include "PluEngine/FrameDemand.h"
 
 #include <algorithm>
 #include <iterator>

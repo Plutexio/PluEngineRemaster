@@ -30,7 +30,6 @@ namespace Plu
 
 		void PollEvents() override;
 		void WaitForEvents(float timeoutSeconds) override;
-		void WakeEventLoop() override;
 
 		void SpawnConsoleWindow() override;
 

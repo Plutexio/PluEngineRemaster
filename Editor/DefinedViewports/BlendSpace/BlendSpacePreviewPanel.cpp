@@ -8,7 +8,6 @@
 #include "EditorAppContext.h"
 #include "Managers/Scene/EditorCamera.h"
 #include "PluEngine/Application.h"
-#include "PluEngine/FrameDemand.h"
 #include "PluEngine/Core/BoundingBox.h"
 #include "PluEngine/AssetTypes/Animation/AnimGraphInstance.h"
 #include "PluEngine/AssetTypes/Animation/BlendSpace.h"
@@ -115,7 +114,6 @@ void Plu::BlendSpacePreviewPanel::OnUpdate(float deltaTime)
 			// while paused).
 			component->IsPlaying = viewport->IsPlaying;
 			component->OnUpdate(deltaTime);
-			if (viewport->IsPlaying && space->PreviewMesh) RequestContinuousRedraw();
 		}
 
 		// No renderer yet: the preview is an empty area of the available size.

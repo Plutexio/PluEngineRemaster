@@ -12,7 +12,6 @@
 #include "EditorSettings/EditorSettings.h"
 #include "EditorSettings/EditorSettingsManager.h"
 #include "PluBase/Log.h"
-#include "PluEngine/FrameDemand.h"
 #include "PluEngine/Timer.h"
 #include "PluEngine/Core/Objects/EngineObjectHandle.h"
 #include "PluEngine/Core/Objects/EngineObjectManager.h"
@@ -107,7 +106,6 @@ void Plu::PluEditor::OnPostInit()
     // Saved Display settings (VSync / window mode / resolution). Must run after
     // AppWindow->Init(), on the main thread.
     EditorSettingsManager::GetInstance()->ApplyDisplaySettings(mApplicationInfo.AppWindow);
-    //SetPowerSavingEnabled(EditorSettingsManager::GetInstance()->GetSettings()->PowerSaving);
 
     mEditorAppContext->EditorSceneCamera = mObjectManager->CreateObject(EditorSceneCamera::GetStaticClass());
     mApplicationInfo.AppScenesManager->GetObjectEventDispatcher()->Subscribe("EditorCameraWanted", [this](void* data) {
@@ -374,9 +372,6 @@ void Plu::PluEditor::DrawNewProjectPopup()
     drawList->AddRectFilled(headerMin, headerMax,
                              ImGui::ColorConvertFloat4ToU32(ImVec4(accent.x, accent.y, accent.z, 0.38f)),
                              cornerRounding, ImDrawFlags_RoundCornersTop);
-    // Animated on a clock, not on input: under power saving it has to ask for its frames. A slow
-    // glow (one cycle in ~3 s) reads fine at 20 fps, and this screen sits open with nobody touching it.
-    RequestRedrawAfter(0.05f);
     float pulse = 0.5f + 0.5f * sinf(static_cast<float>(ImGui::GetTime()) * 2.0f);
     ImVec4 glowLine = ImVec4(accent.x + (accentGlow.x - accent.x) * pulse,
                               accent.y + (accentGlow.y - accent.y) * pulse,
@@ -599,19 +594,8 @@ void Plu::PluEditor::OnImGuiRenderForWindow(EditorWindowInfo& windowInfo)
     }
 }
 
-// Power saving: how often the script watchers are polled, in frames or out of them.
+// How often the script watchers are polled.
 static constexpr float kFileWatchIntervalSeconds = 1.5f;
-// Half of ImGui's text cursor blink period (InputTextCursorBlink: 1.2 s cycle, visible ~0.8 s) is
-// not exposed, so redraw often enough to catch both edges.
-static constexpr float kTextCursorBlinkSeconds = 0.4f;
-
-static bool IsAnyImGuiKeyDown()
-{
-    for (int key = ImGuiKey_NamedKey_BEGIN; key < ImGuiKey_NamedKey_END; key++) {
-        if (ImGui::IsKeyDown(static_cast<ImGuiKey>(key))) return true;
-    }
-    return false;
-}
 
 void Plu::PluEditor::ClearAfterImport()
 {
@@ -670,11 +654,6 @@ void Plu::PluEditor::OnTick(float deltaTime)
         // that would reallocate the manager's array mid-iteration. Records themselves are heap
         // allocated and only freed at the start of a frame, so the pointers stay valid.
         DynamicArray<EditorWindowInfo*> windowsThisFrame = mEditorAppContext->EditorWindowsManager->GetWindows();
-        UInt32 builtWindowCount = 0;
-        // A held button or key produces no further OS events, yet drags and ImGui's own key repeat
-        // advance every frame. Likewise a focused text field: its cursor blinks on a timer.
-        bool heldInput = false;
-        bool wantsTextInput = false;
         for (EditorWindowInfo* windowInfo : windowsThisFrame) {
             TUsePointer<IWindow> window = mApplicationInfo.AppWindowsManager->GetWindow(windowInfo->WindowID);
             // Not created yet (requested this frame, appears at the top of the next one).
@@ -693,34 +672,12 @@ void Plu::PluEditor::OnTick(float deltaTime)
             // the OS title-bar drag must yield so clicks reach the UI. Refreshed here on the Main
             // thread (same thread the hit-test callback runs on).
             window->ImGuiItemHovered = ImGui::IsAnyItemHovered();
-            builtWindowCount++;
-            if (ImGui::IsAnyMouseDown() || IsAnyImGuiKeyDown()) heldInput = true;
-            if (ImGui::GetIO().WantTextInput) wantsTextInput = true;
             mApplicationInfo.AppImGuiManager->EndFrame(window);
         }
         // Back to the main window's context: everything below (and every caller that does not set
         // the context itself) assumes it is current.
         ImGui::SetCurrentContext(ctx);
-
-        // Power saving: things that need the next frame although no OS event will announce it —
-        // a window still on its way in or out (a multi-frame handshake).
-        bool needsNextFrame = windowsThisFrame.Size() != builtWindowCount;
-        // An import runs a step per frame.
-        if (mAssetImporter) needsNextFrame = true;
-        if (needsNextFrame || heldInput) RequestContinuousRedraw();
-        if (wantsTextInput) RequestRedrawAfter(kTextCursorBlinkSeconds);
     }
-}
-
-void Plu::PluEditor::OnIdleTick(float deltaTime)
-{
-    PollFileWatchers(deltaTime);
-}
-
-bool Plu::PluEditor::WantsContinuousFrames()
-{
-    // The game ticks and renders every frame; there is no way to redraw the viewport alone.
-    return mEditorAppContext->EditorScenesManager->IsInPIE();
 }
 
 void Plu::PluEditor::PollFileWatchers(float deltaTime)

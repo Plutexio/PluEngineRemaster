@@ -15,7 +15,6 @@
 #define NOMINMAX
 #endif
 #include <windows.h>
-#include <atomic>
 #include "PluEngine/Platform/Platform.h"
 #include "WindowsPlatform.generated.h"
 
@@ -26,11 +25,6 @@ namespace Plu
     {
         REFLECTION_BODY_WINDOWSPLATFORM()
     private:
-        // Thread that pumps the messages, i.e. the one WaitForEvents() blocks and WakeEventLoop()
-        // posts to. Captured in Init() rather than at static init so it does not depend on which
-        // thread loaded the module.
-        std::atomic<DWORD> mMessageThreadId{0};
-
         HWND mConsoleWindow = nullptr;
     public:
         explicit WindowsPlatform() = default;
@@ -41,7 +35,6 @@ namespace Plu
 
         void PollEvents() override;
         void WaitForEvents(float timeoutSeconds) override;
-        void WakeEventLoop() override;
 
         void SpawnConsoleWindow() override;
 

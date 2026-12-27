@@ -10,7 +10,6 @@
 #include <iostream>
 
 #include "PluBase/Log.h"
-#include "PluEngine/FrameDemand.h"
 #include "PluEngine/Platform/Window.h"
 #include "PluEngine/Platforms/Windows/Win32ImGuiPlatformBackend.h"
 #include "PluEngine/Timer.h"
@@ -20,12 +19,10 @@ namespace Plu
 {
     void WindowsPlatform::Init()
     {
-        mMessageThreadId.store(GetCurrentThreadId(), std::memory_order_relaxed);
     }
 
     void WindowsPlatform::Shutdown()
     {
-        mMessageThreadId.store(0, std::memory_order_relaxed);
     }
 
     void WindowsPlatform::PollEvents()
@@ -39,11 +36,6 @@ namespace Plu
         // overlay to flicker and file drops to silently do nothing. Every engine window gets its
         // messages through WindowProc from DispatchMessage.
         while (PeekMessageW(&msg, nullptr, 0, 0, PM_REMOVE)) {
-            // Any OS message may change what is on screen. A bare pointer move usually does not, so
-            // it only asks for probe frames (the UI decides whether anything changed). WM_NULL is
-            // the wake message: whoever posted it has already stated what it needs.
-            if (msg.message == WM_MOUSEMOVE || msg.message == WM_NCMOUSEMOVE) RequestProbe();
-            else if (msg.message != WM_NULL) RequestRedraw();
             TranslateMessage(&msg);
             DispatchMessageW(&msg);
         }
@@ -54,12 +46,6 @@ namespace Plu
         // MWMO_INPUTAVAILABLE: also return for input that was already queued before the call, not
         // only for input arriving during it.
         MsgWaitForMultipleObjectsEx(0, nullptr, static_cast<DWORD>(timeoutSeconds * 1000.0f), QS_ALLINPUT, MWMO_INPUTAVAILABLE);
-    }
-
-    void WindowsPlatform::WakeEventLoop()
-    {
-        const DWORD threadId = mMessageThreadId.load(std::memory_order_relaxed);
-        if (threadId != 0) PostThreadMessage(threadId, WM_NULL, 0, 0);
     }
 
     DynamicArray<const char*> WindowsPlatform::GetRequiredVulkanInstanceExtensions()

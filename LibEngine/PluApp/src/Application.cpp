@@ -8,7 +8,6 @@
 #include <thread>
 
 #include "PluEngine/Engine.h"
-#include "PluEngine/FrameDemand.h"
 #include "PluBase/Log.h"
 #include "PluEngine/Timer.h"
 #include "PluEngine/AssetCore/AssetReflectionHooks.h"
@@ -95,8 +94,6 @@ namespace Plu
             }
         }
 
-        constexpr float kIdleHeartbeatSeconds = 0.25f;
-        constexpr float kFrameDeltaAfterIdle = 1.0f / 60.0f;
         constexpr float kMinimizedEventWaitSeconds = 0.1f;
     }
 
@@ -188,13 +185,8 @@ namespace Plu
         std::chrono::high_resolution_clock::time_point lastFrame = std::chrono::high_resolution_clock::now();
 
         while (mApplicationInfo.AppWindow && mApplicationInfo.AppWindow->IsRunning()) {
-            bool waitedForEvents = false;
-            float idleSeconds = 0.0f;
-
             const std::chrono::high_resolution_clock::time_point frameStart = std::chrono::high_resolution_clock::now();
-            float deltaTime = waitedForEvents
-                ? kFrameDeltaAfterIdle
-                : std::chrono::duration<float>(frameStart - lastFrame).count();
+            float deltaTime = std::chrono::duration<float>(frameStart - lastFrame).count();
             lastFrame = frameStart;
 
             if (deltaTime > 1.0f) {

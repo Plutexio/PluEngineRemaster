@@ -12,7 +12,6 @@
 #include "PluEngine/Platforms/Linux/SDLInputBackend.h"
 #include "PluEngine/Platforms/Linux/SdlWindow.h"
 #include "PluEngine/Platforms/Linux/SDL3ImGuiPlatformBackend.h"
-#include "PluEngine/FrameDemand.h"
 #include "PluEngine/Timer.h"
 
 namespace Plu
@@ -41,12 +40,6 @@ namespace Plu
 				DynamicCast<SDLInputBackend>(mApplicationInfo->AppInputBackend)->FeedEvent(e);
 			}
 
-			// Any OS event may change what is on screen. A bare pointer move usually does not, so
-			// it only asks for probe frames (the UI decides whether anything changed). The wake
-			// event is excluded: whoever pushed it has already stated what it needs.
-			if (e.type == SDL_EVENT_MOUSE_MOTION) RequestProbe();
-			else if (e.type != SDL_EVENT_USER) RequestRedraw();
-
 			// Not every event carries a windowID (clipboard, quit, ...) — reading e.window.windowID
 			// blindly is uninitialised stack memory there. SDL_GetWindowFromEvent knows which event
 			// types have one and returns null for the rest (0 is never a valid SDL window ID).
@@ -66,13 +59,6 @@ namespace Plu
 	void SDLPlatform::WaitForEvents(float timeoutSeconds)
 	{
 		SDL_WaitEventTimeout(nullptr, static_cast<Sint32>(timeoutSeconds * 1000.0f));
-	}
-
-	void SDLPlatform::WakeEventLoop()
-	{
-		SDL_Event wake = {};
-		wake.type = SDL_EVENT_USER;
-		SDL_PushEvent(&wake);
 	}
 
 	void SDLPlatform::SpawnConsoleWindow()

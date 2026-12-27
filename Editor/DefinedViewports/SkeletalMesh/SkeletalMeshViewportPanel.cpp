@@ -3,7 +3,6 @@
 //
 
 #include "SkeletalMeshViewportPanel.h"
-#include "PluEngine/FrameDemand.h"
 
 #include <functional>
 #include "glm/gtc/matrix_transform.hpp"
@@ -387,8 +386,6 @@ void Plu::SkeletalMeshViewportPanel::OnUpdate(float deltaTime)
 		// SkeletalMeshComponent::OnUpdate no-ops when not playing, so calling it every frame is safe.
 		if (meshObject && meshObject->MeshComponent) {
 			meshObject->MeshComponent->OnUpdate(deltaTime);
-			// Playback advances without input; under power saving it has to ask for its frames.
-			if (meshObject->MeshComponent->IsPlaying) RequestContinuousRedraw();
 		}
 
 		// Before the image is submitted, so the previews ride this frame's pose (the snapshot for

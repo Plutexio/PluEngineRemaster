@@ -3,7 +3,6 @@
 //
 
 #include "LoadedObjectsPanel.h"
-#include "PluEngine/FrameDemand.h"
 
 #include "imgui.h"
 #include "PluEngine/Core/Widgets/SearchBar.h"
@@ -26,8 +25,6 @@ Plu::String Plu::LoadedObjectsPanel::GetPanelName()
 void Plu::LoadedObjectsPanel::OnUpdate(float deltaTime)
 {
 	if (BeginPanel()) {
-		// Live numbers, no input behind them: keep them ticking under power saving.
-		RequestRedrawAfter(kStatsRefreshSeconds);
 		EngineObjectManager* objectManager = mApplicationInfo->AppObjectManager.GetRaw();
 		if (!objectManager) {
 			ImGui::TextDisabled("No object manager available.");

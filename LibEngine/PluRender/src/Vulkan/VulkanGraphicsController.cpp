@@ -36,7 +36,6 @@
 #include "PluEngine/AssetTypes/Material/Material.h"
 #include "PluEngine/Vulkan/Objects/GraphicsPipeline.h"
 #include "PluEngine/Vulkan/Utils/ImageUtils.h"
-#include "PluEngine/FrameDemand.h"
 #include "EngineAssets.h"
 
 
@@ -975,8 +974,6 @@ void Plu::VulkanGraphicsController::DrawRenderTargetDepth(ImDrawList* drawList, 
         // Does nothing when the shader is already on its way.
         TUsePointer<ShaderInfo> shaderInfo = mAppInfo->AppAssetManager->GetAssetData(EngineAssets::DepthPreview);
         if (shaderInfo) mAppInfo->AppShaderManager->LoadShader(shaderInfo, SpecialShader::DepthPreview);
-        // The worker finishing the compilation does not ask for a frame.
-        RequestRedrawAfter(0.1f);
         return;
     }
     mImGuiRendererBackend->DrawDepthImage(drawList, pipeline->GetPipeline(), *impl.DepthView->GetVulkanImageView(), min, max, range);

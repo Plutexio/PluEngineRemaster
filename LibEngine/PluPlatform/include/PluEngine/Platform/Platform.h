@@ -43,11 +43,9 @@ namespace Plu
 
         // Drains the OS event queue and routes each event to its window. Once per frame.
         virtual void PollEvents() = 0;
-        // Power saving (FrameDemand.h). Blocks the calling (main) thread until an event is queued
+        // Blocks the calling (main) thread until an event is queued
         // or the timeout runs out; the event stays queued for PollEvents().
         virtual void WaitForEvents(float timeoutSeconds) = 0;
-        // Any thread. Breaks WaitForEvents() out of its wait.
-        virtual void WakeEventLoop() = 0;
 
         // Attaches a console the log output also goes to. No-op where the process already has one.
         virtual void SpawnConsoleWindow() = 0;
