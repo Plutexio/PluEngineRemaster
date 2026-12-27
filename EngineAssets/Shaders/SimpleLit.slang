@@ -1,3 +1,5 @@
+import Bindless;
+
 struct VSInput
 {
     float3 Pos;
@@ -22,6 +24,7 @@ struct ShaderParams
 {
     float3 Color;
     float ShadowColorMultiplier;
+    Sampler2D.Handle ColorTexture;
 }
 
 struct PushConstants
@@ -37,20 +40,22 @@ struct VSOut
     float3 Normal;
 }
 
+[[vk_push_constant]] PushConstants ShaderInfo;
+
 [shader("vertex")]
-VSOut main(VSInput input, int vertexId : SV_VulkanVertexID, uniform PushConstants frameData)
+VSOut main(VSInput input, int vertexId : SV_VulkanVertexID)
 {
     VSOut out;
-    out.Pos = mul(frameData.FrameData.ProjectionMatrix, mul(frameData.FrameData.ViewMatrix, mul(frameData.ModelMatrix, float4(input.Pos, 1.0))));
-    out.Normal = normalize(mul((float3x3)frameData.ModelMatrix, input.Normal));
+    out.Pos = mul(ShaderInfo.FrameData.ProjectionMatrix, mul(ShaderInfo.FrameData.ViewMatrix, mul(ShaderInfo.ModelMatrix, float4(input.Pos, 1.0))));
+    out.Normal = normalize(mul((float3x3)ShaderInfo.ModelMatrix, input.Normal));
     return out;
 }
 
 [shader("fragment")]
-float4 main(VSOut in, uniform PushConstants frameData)
+float4 main(VSOut in)
 {
-    float dot = dot(in.Normal, -frameData.FrameData.DirLightDirection);
+    float dot = dot(in.Normal, -ShaderInfo.FrameData.DirLightDirection);
     dot = clamp(dot, 0, 1);
-    float3 color = lerp(frameData.Params.Color * frameData.Params.ShadowColorMultiplier, frameData.Params.Color, dot);
+    float3 color = lerp(ShaderInfo.Params.Color * ShaderInfo.Params.ShadowColorMultiplier, ShaderInfo.Params.Color, dot);
     return float4(color, 1.0f);
 }

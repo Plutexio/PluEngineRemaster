@@ -174,6 +174,22 @@ Plu::Path Plu::ShaderManager::CompileShaderOnWorker(Path slangPath, ApplicationI
             slang::TypeReflection* fieldType = fieldLayout->getType();
 
             slang::TypeReflection::Kind kind = fieldType->getKind();
+
+            if (kind == slang::TypeReflection::Kind::Struct) {
+                //PLU_CORE_INFO("Struct Type Param {}", fieldType->getName());
+                if (strcmp(fieldType->getName(), "DescriptorHandle") == 0) {
+                    ShaderParameter param;
+                    param.Name = fieldLayout->getName();
+                    param.Size = fieldLayout->getTypeLayout()->getSize();
+                    param.NumElements = 1;
+                    param.Offset = static_cast<Int32>(fieldLayout->getOffset());
+                    param.Type = "Texture";
+                    parameters.PushBack(param);
+                    PLU_CORE_INFO("Texture Handle Param {}", fieldLayout->getName());
+                }
+                continue;
+            }
+
             if (kind != slang::TypeReflection::Kind::Scalar && kind != slang::TypeReflection::Kind::Vector) continue;
             Plu::String name = fieldLayout->getName();
             slang::TypeReflection::ScalarType scalarType = fieldType->getScalarType();

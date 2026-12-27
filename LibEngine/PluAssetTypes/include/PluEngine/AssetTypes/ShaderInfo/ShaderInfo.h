@@ -29,9 +29,6 @@ namespace Plu
 
         PLU_PROPERTY()
         UInt64 Size = 1;
-
-        PLU_PROPERTY()
-        PluUUID Uuid;
     };
 
     PLU_STRUCT()

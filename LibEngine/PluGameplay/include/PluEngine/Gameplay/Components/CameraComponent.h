@@ -32,6 +32,9 @@ namespace Plu
 		float FieldOfView = 45;
 
 		[[nodiscard]] Matrix4 GetProjectionMatrix(int width, int height) const;
+
+	    //Some other Settings
+	    bool RenderShadows = true; //For a debug view or something
 	};
 
 	PLU_STRUCT()

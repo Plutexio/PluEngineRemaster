@@ -546,15 +546,17 @@ void Plu::VulkanGraphicsController::CreatePipelineLayout()
 
 void Plu::VulkanGraphicsController::CreateDescriptorPool()
 {
-    VkDescriptorPoolSize poolSize{};
-    poolSize.type = VK_DESCRIPTOR_TYPE_COMBINED_IMAGE_SAMPLER;
-    poolSize.descriptorCount = MaxTextures;
+    VkDescriptorPoolSize texturesPoolSize{};
+    texturesPoolSize.type = VK_DESCRIPTOR_TYPE_COMBINED_IMAGE_SAMPLER;
+    texturesPoolSize.descriptorCount = MaxTextures;
+
+    DynamicArray<VkDescriptorPoolSize> sizes = {texturesPoolSize};
 
     VkDescriptorPoolCreateInfo poolCreateInfo{};
     poolCreateInfo.sType = VK_STRUCTURE_TYPE_DESCRIPTOR_POOL_CREATE_INFO;
     poolCreateInfo.maxSets = 1;
-    poolCreateInfo.poolSizeCount = 1;
-    poolCreateInfo.pPoolSizes = &poolSize;
+    poolCreateInfo.poolSizeCount = sizes.Size();
+    poolCreateInfo.pPoolSizes = sizes.Data();
     vkCreateDescriptorPool(mPluVkContext.LogicalDevice, &poolCreateInfo, nullptr, &mPluVkContext.DescriptorPool);
 }
 
@@ -591,24 +593,27 @@ void Plu::VulkanGraphicsController::CreateDepthPreviewPipelineLayout()
 
 void Plu::VulkanGraphicsController::CreateDescriptorSetLayout()
 {
-    VkDescriptorBindingFlags bindingFlags = VK_DESCRIPTOR_BINDING_VARIABLE_DESCRIPTOR_COUNT_BIT;
-
+    VkDescriptorBindingFlags bindingFlags[] = {
+        0
+    };
     VkDescriptorSetLayoutBindingFlagsCreateInfo flagsInfo{};
     flagsInfo.sType = VK_STRUCTURE_TYPE_DESCRIPTOR_SET_LAYOUT_BINDING_FLAGS_CREATE_INFO;
     flagsInfo.bindingCount = 1;
-    flagsInfo.pBindingFlags = &bindingFlags;
+    flagsInfo.pBindingFlags = bindingFlags;
 
-    VkDescriptorSetLayoutBinding binding{};
-    binding.binding = 0;
-    binding.descriptorType = VK_DESCRIPTOR_TYPE_COMBINED_IMAGE_SAMPLER;
-    binding.descriptorCount = MaxTextures;
-    binding.stageFlags = VK_SHADER_STAGE_FRAGMENT_BIT | VK_SHADER_STAGE_VERTEX_BIT;
+    VkDescriptorSetLayoutBinding texturesBinding{};
+    texturesBinding.binding = 0;
+    texturesBinding.descriptorType = VK_DESCRIPTOR_TYPE_COMBINED_IMAGE_SAMPLER;
+    texturesBinding.descriptorCount = MaxTextures;
+    texturesBinding.stageFlags = VK_SHADER_STAGE_FRAGMENT_BIT | VK_SHADER_STAGE_VERTEX_BIT;
+
+    DynamicArray<VkDescriptorSetLayoutBinding> bindings = {texturesBinding};
 
     VkDescriptorSetLayoutCreateInfo layoutCreateInfo{};
     layoutCreateInfo.sType = VK_STRUCTURE_TYPE_DESCRIPTOR_SET_LAYOUT_CREATE_INFO;
     layoutCreateInfo.pNext = &flagsInfo;
-    layoutCreateInfo.bindingCount = 1;
-    layoutCreateInfo.pBindings = &binding;
+    layoutCreateInfo.bindingCount = bindings.Size();
+    layoutCreateInfo.pBindings = bindings.Data();
     vkCreateDescriptorSetLayout(mPluVkContext.LogicalDevice, &layoutCreateInfo, nullptr, &mDescriptorSetLayout);
 }
 
@@ -628,6 +633,18 @@ void Plu::VulkanGraphicsController::AllocateDescriptorSet()
     descriptorSetAllocateInfo.descriptorSetCount = 1;
     descriptorSetAllocateInfo.pSetLayouts = &mDescriptorSetLayout;
     vkAllocateDescriptorSets(mPluVkContext.LogicalDevice, &descriptorSetAllocateInfo, &mDescriptorSet);
+}
+void Plu::VulkanGraphicsController::UpdateDescriptorSet()
+{
+    //TODO
+    // VkWriteDescriptorSet writeDescSet{};
+    // writeDescSet.sType = VK_STRUCTURE_TYPE_WRITE_DESCRIPTOR_SET;
+    // writeDescSet.dstSet = mDescriptorSet;
+    // writeDescSet.dstBinding = 0;
+    // writeDescSet.descriptorCount = static_cast<uint32_t>(textureDescriptors.size());
+    // writeDescSet.descriptorType = VK_DESCRIPTOR_TYPE_COMBINED_IMAGE_SAMPLER;
+    // writeDescSet.pImageInfo = textureDescriptors.data();
+    // vkUpdateDescriptorSets(mPluVkContext.LogicalDevice, 1, &writeDescSet, 0, nullptr);
 }
 
 Plu::TUsePointer<Plu::PushConstantsBuffer<Plu::ShaderFrameData>> Plu::VulkanGraphicsController::AcquireViewDataBuffer()

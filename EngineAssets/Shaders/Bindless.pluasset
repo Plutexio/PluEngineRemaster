@@ -1,0 +1,14 @@
+{
+    "fields": [
+        {
+            "name": "Uuid",
+            "value": 6220669785036584170
+        },
+        {
+            "name": "RelativePathToSlang",
+            "value": "./Bindless.slang"
+        }
+    ],
+    "typeName": "ShaderInfo",
+    "uuid": 6220669785036584170
+}

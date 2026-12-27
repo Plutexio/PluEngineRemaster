@@ -152,11 +152,20 @@ void Plu::SceneRenderer::RenderScene(TUsePointer<SceneWorld> world, DynamicArray
     }
     TUsePointer<DirectionalLight> dirLight = world->GetSceneDirectionalLight();
     renderView->DirLightPresent = dirLight.IsValid();
+    bool dirLightRequired = false;
+    if (dirLight.IsValid()) {
+        for (auto view : *views) {
+            if (view.second.Options.RenderShadows) {
+                dirLightRequired = true;
+                break;
+            }
+        }
+    }
     if (dirLight) {
         renderView->DirLightDirection = dirLight->GetObjectForwardVector();
         renderView->DirLightColor = dirLight->GetLightColor() * dirLight->GetLightIntensity();
     }
-    if (dirLight.IsValid()) {
+    if (dirLightRequired) {
         UInt32 idx = mDirLightTargetsThisFrame;
         mDirLightTargetsThisFrame++;
         if (mDirLightTargets.Size() < idx + 1) {
@@ -180,6 +189,7 @@ void Plu::SceneRenderer::RenderScene(TUsePointer<SceneWorld> world, DynamicArray
         renderView->TargetID = mDirLightTargets[idx];
         mAppInfo->AppGraphicsApiController->RenderView(renderView);
     }
+
 
     for (std::pair<UInt64, CameraView> view: *views) {
         renderView->View = view.second;

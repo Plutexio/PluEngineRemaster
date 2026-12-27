@@ -144,6 +144,7 @@ namespace Plu
         void CreateDescriptorPool();
         void CreateDescriptorSetLayout();
         void AllocateDescriptorSet();
+        void UpdateDescriptorSet();
         TUsePointer<PushConstantsBuffer<ShaderFrameData>> AcquireViewDataBuffer();
 
         void CreateCommandPool();

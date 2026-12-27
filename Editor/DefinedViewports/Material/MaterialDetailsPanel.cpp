@@ -46,6 +46,10 @@ void Plu::MaterialDetailsPanel::OnUpdate(float deltaTime)
 				PanelChangedAsset();
 			}
 		    for (const auto& param : material->Parameters) {
+		        if (param.ShaderParam.Type == "Texture") {
+		            ImGui::Text("Texture Parameter here %s", param.ShaderParam.Name.CStr());
+		            continue;
+		        }
 		        if (param.ShaderParam.NumElements == 1) {
 		            if (param.PrimType->EditorControlPtr(param.Data, param.ShaderParam.Name)) {
 		                PanelChangedAsset();
