@@ -49,7 +49,13 @@ bool Plu::MaterialAssetLoader::LoadAssetData(TUsePointer<AssetDescriptor> assetD
             TypeSerializer<TypeInfo*>::Deserialize(&dc, parameterJson["shaderParam"],
                                                    ShaderParameter::GetStaticClass(), &parameter.ShaderParam);
 
-            PrimitiveTypeInfo* primType = TypeRegistry::GetInstance()->FindPrimitiveByName(parameter.ShaderParam.Type);
+            PrimitiveTypeInfo* primType;
+            if (parameter.ShaderParam.IsTextureParam()) {
+                primType = TypeRegistry::GetInstance()->FindPrimitiveByT<UInt64>();
+            } else {
+                primType = TypeRegistry::GetInstance()->FindPrimitiveByName(parameter.ShaderParam.Type);
+            }
+
             if (!primType) {
                 PLU_CORE_WARN("Material load: parameter '{}' has unknown type '{}', skipping",
                               parameter.ShaderParam.Name.CStr(), parameter.ShaderParam.Type.CStr());

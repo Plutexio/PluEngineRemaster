@@ -39,6 +39,7 @@ namespace Plu
 
 #ifdef PLU_ENGINE_EDITOR_BUILD
         virtual TypeInfo* GetAssetTypeViewportClass() = 0;
+        // With the leading dot, in lower case.
         virtual DynamicArray<String> GetSupportedImportExtensions() {return DynamicArray<String>();}
         virtual TypeInfo* GetImportSettingsClass() {return nullptr;}
         virtual void HandleAssetImporting(Path& assetPath, Path outPath, void* importSettings, TUsePointer<EngineAssetManager> assetManager, TUsePointer<EngineObjectManager> objectManager) {};

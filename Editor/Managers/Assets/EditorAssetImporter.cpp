@@ -19,9 +19,9 @@ void Plu::EditorAssetImporter::Initialize(DynamicArray<Path> assetPaths, Applica
     mApplicationInfo = appInfo;
     mTargetDirectory = targetDirectory;
 
-    String extension = assetPaths[0].GetExtension();
+    const String extension = assetPaths[0].GetExtension().ToLower();
     for (auto path : assetPaths) {
-        if (path.GetExtension() != extension) {
+        if (path.GetExtension().ToLower() != extension) {
             GetObjectEventDispatcher()->Dispatch("Finito");
             return;
         }

@@ -38,9 +38,6 @@ namespace Plu
         bool HasAlpha = false;
     };
 
-    // Decoded 8-bit image: tightly packed rows, top row first, GetChannels() bytes per pixel
-    // (1 = R, 2 = RG, 3 = RGB, 4 = RGBA). The texture asset — its .plubin is written and read by
-    // TextureImport in PluAssetPipeline.
     PLU_STRUCT()
     struct PLUASSETTYPES_API ImageInfo : IAssetData
     {

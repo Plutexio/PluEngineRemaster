@@ -97,6 +97,7 @@ namespace Plu
         //Getters
         TUsePointer<AssetDescriptor> GetAssetDescriptor(Path assetPath);
         TUsePointer<IAssetData> GetAssetData(Path assetPath);
+        // Case-insensitive: ".JPG" finds the loaders of ".jpg".
         DynamicArray<TUsePointer<IAssetLoader>> GetAssetLoadersForExtension(String extension);
 
         //Validation

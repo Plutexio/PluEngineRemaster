@@ -5,6 +5,7 @@
 #include "PluEngine/AssetPipeline/Textures/TextureImporter.h"
 
 #include "PluBase/Log.h"
+#include "PluEngine/Core/DiskManager.h"
 #include "PluEngine/Timer.h"
 
 namespace Plu
@@ -21,44 +22,29 @@ namespace
 	bool WriteImageAsset(const ImageInfo& image, const PathW& outPath)
 	{
 		PLU_PROFILE_SCOPE("TextureImport::WriteImageAsset");
-		FILE* file = nullptr;
+		BinaryFileWriter writer(outPath);
+		if (!writer.IsOpen()) return false;
 
-	#ifdef _WIN32
-		_wfopen_s(&file, outPath.CStr(), L"wb");
-	#else
-		file = fopen(String::FromWide(outPath.CStr()).CStr(), "wb");
-	#endif
+		writer.Write(kAssetMagic);
+		writer.Write(kImageAssetVersion);
+		writer.WriteString(kImageAssetTypeName);
 
-		if (!file)
-		{
-			PLU_ERROR("Failed to open file for writing: {}", String::FromWide(outPath.CStr()).CStr());
-			return false;
-		}
+		const UInt64 uuid = PluUUID();
+		writer.Write(uuid);
 
-		fwrite(&kAssetMagic, sizeof(UInt32), 1, file);
-		fwrite(&kImageAssetVersion, sizeof(UInt32), 1, file);
+		const UInt32 width = image.GetWidth();
+		const UInt32 height = image.GetHeight();
+		const UInt32 channels = image.GetChannels();
+		const UInt8 grayscale = image.IsGrayscale() ? 1 : 0;
+		const UInt8 hasAlpha = image.HasAlpha() ? 1 : 0;
+		writer.Write(width);
+		writer.Write(height);
+		writer.Write(channels);
+		writer.Write(grayscale);
+		writer.Write(hasAlpha);
 
-		UInt32 typeLength = static_cast<UInt32>(strlen(kImageAssetTypeName));
-		fwrite(&typeLength, sizeof(UInt32), 1, file);
-		fwrite(kImageAssetTypeName, sizeof(char), typeLength, file);
-
-		UInt64 uuid = PluUUID();
-		fwrite(&uuid, sizeof(UInt64), 1, file);
-
-		UInt32 width = image.GetWidth();
-		UInt32 height = image.GetHeight();
-		UInt32 channels = image.GetChannels();
-		UInt8 grayscale = image.IsGrayscale() ? 1 : 0;
-		UInt8 hasAlpha = image.HasAlpha() ? 1 : 0;
-		fwrite(&width, sizeof(UInt32), 1, file);
-		fwrite(&height, sizeof(UInt32), 1, file);
-		fwrite(&channels, sizeof(UInt32), 1, file);
-		fwrite(&grayscale, sizeof(UInt8), 1, file);
-		fwrite(&hasAlpha, sizeof(UInt8), 1, file);
-
-		fwrite(image.GetPixels()->Data(), sizeof(UInt8), image.GetMemorySize(), file);
-		fclose(file);
-		return true;
+		writer.WriteArray(image.GetPixels()->Data(), image.GetMemorySize());
+		return writer.CloseFile();
 	}
 }
 }
@@ -88,42 +74,23 @@ bool Plu::TextureImport::ImportTextureFromMemory(const unsigned char* compressed
 Plu::TOwningPointer<Plu::ImageInfo> Plu::TextureImport::LoadTexture(const PathW &textPath)
 {
 	PLU_PROFILE_SCOPE("TextureImport::LoadTexture");
-	FILE* file = nullptr;
-
-#ifdef _WIN32
-	_wfopen_s(&file, textPath.CStr(), L"rb");
-#else
-	file = fopen(String::FromWide(textPath.CStr()).CStr(), "rb");
-#endif
-
-	if (!file)
-	{
-		PLU_CORE_ERROR("Failed to open file: {}", String::FromWide(textPath.CStr()).CStr());
-		return {};
-	}
+	BinaryFileReader reader(textPath);
+	if (!reader.IsOpen()) return {};
 
 	auto fail = [&](const char* reason) -> TOwningPointer<ImageInfo> {
 		PLU_ERROR("File {}: {}", String::FromWide(textPath.CStr()).CStr(), reason);
-		fclose(file);
 		return {};
 	};
 
 	UInt32 magic = 0;
 	UInt32 version = 0;
-	if (fread(&magic, sizeof(UInt32), 1, file) != 1 || fread(&version, sizeof(UInt32), 1, file) != 1
-		|| magic != kAssetMagic || version != kImageAssetVersion)
+	if (!reader.Read(magic) || !reader.Read(version) || magic != kAssetMagic || version != kImageAssetVersion)
 	{
 		return fail("invalid magic or version!");
 	}
 
-	constexpr UInt32 kMaxTypeNameLength = 1024;
-	UInt32 typeLength = 0;
-	if (fread(&typeLength, sizeof(UInt32), 1, file) != 1 || typeLength == 0 || typeLength > kMaxTypeNameLength)
-	{
-		return fail("invalid type name length!");
-	}
-	char typeName[kMaxTypeNameLength + 1] = {};
-	if (fread(typeName, sizeof(char), typeLength, file) != typeLength || strcmp(typeName, kImageAssetTypeName) != 0)
+	String typeName;
+	if (!reader.ReadString(typeName) || typeName != kImageAssetTypeName)
 	{
 		return fail("is not an ImageInfo!");
 	}
@@ -131,12 +98,12 @@ Plu::TOwningPointer<Plu::ImageInfo> Plu::TextureImport::LoadTexture(const PathW 
 	UInt64 uuid = 0;
 	UInt32 width = 0, height = 0, channels = 0;
 	UInt8 grayscale = 0, hasAlpha = 0;
-	bool headerRead = fread(&uuid, sizeof(UInt64), 1, file) == 1
-				   && fread(&width, sizeof(UInt32), 1, file) == 1
-				   && fread(&height, sizeof(UInt32), 1, file) == 1
-				   && fread(&channels, sizeof(UInt32), 1, file) == 1
-				   && fread(&grayscale, sizeof(UInt8), 1, file) == 1
-				   && fread(&hasAlpha, sizeof(UInt8), 1, file) == 1;
+	const bool headerRead = reader.Read(uuid)
+						 && reader.Read(width)
+						 && reader.Read(height)
+						 && reader.Read(channels)
+						 && reader.Read(grayscale)
+						 && reader.Read(hasAlpha);
 	if (!headerRead || channels < 1 || channels > 4)
 	{
 		return fail("has a corrupted image header!");
@@ -146,11 +113,11 @@ Plu::TOwningPointer<Plu::ImageInfo> Plu::TextureImport::LoadTexture(const PathW 
 	PLU_INFO("Loading texture: W {}, H {}, C {}, Bytes {}", width, height, channels, pixelCount);
 	DynamicArray<UInt8> pixels;
 	pixels.Resize(pixelCount);
-	if (fread(pixels.Data(), sizeof(UInt8), pixelCount, file) != pixelCount)
+	if (!reader.ReadArray(pixels.Data(), pixelCount))
 	{
 		return fail("is truncated!");
 	}
-	fclose(file);
+	reader.CloseFile();
 
 	TOwningPointer<ImageInfo> image = ImageInfo::FromPixels(width, height, channels,
 		ImageContents{ grayscale != 0, hasAlpha != 0 }, std::move(pixels));

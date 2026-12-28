@@ -20,7 +20,27 @@ Plu::TypeInfo * Plu::TextureAssetHandler::GetAssetTypeViewportClass()
 
 DynamicArray<Plu::String> Plu::TextureAssetHandler::GetSupportedImportExtensions()
 {
-	return  {".png"};
+	return {
+		// Common
+		".png", ".jpg", ".jpeg", ".jpe", ".jfif", ".bmp", ".dib", ".gif", ".tif", ".tiff", ".webp",
+		".ico", ".cur", ".svg", ".svgz",
+		// Game / graphics
+		".tga", ".icb", ".vda", ".vst", ".dds", ".qoi", ".exr", ".hdr", ".tim", ".tm2",
+		// Image editors
+		".psd", ".psb", ".xcf",
+		// Modern codecs
+		".avif", ".heic", ".heif", ".jxl", ".jp2", ".j2k", ".j2c", ".jpc", ".jpm",
+		// Netpbm
+		".pnm", ".ppm", ".pgm", ".pbm", ".pam", ".pfm", ".phm",
+		// Film
+		".dpx", ".cin",
+		// Legacy / workstation
+		".pcx", ".dcx", ".sgi", ".ras", ".sun", ".pict", ".pct", ".rla", ".rle", ".pix", ".xbm", ".xpm", ".xwd",
+		".wbmp", ".wpg", ".viff", ".mng", ".jng", ".miff", ".ff", ".farbfeld",
+		// Camera RAW
+		".dng", ".cr2", ".cr3", ".crw", ".nef", ".nrw", ".arw", ".sr2", ".srf", ".srw", ".raf", ".orf", ".rw2",
+		".rwl", ".pef", ".3fr", ".fff", ".iiq", ".erf", ".mef", ".mos", ".mrw", ".dcr", ".kdc", ".k25", ".x3f"
+	};
 }
 
 Plu::TypeInfo * Plu::TextureAssetHandler::GetImportSettingsClass()

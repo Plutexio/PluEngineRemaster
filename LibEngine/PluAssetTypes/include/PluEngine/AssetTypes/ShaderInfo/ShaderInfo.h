@@ -29,6 +29,8 @@ namespace Plu
 
         PLU_PROPERTY()
         UInt64 Size = 1;
+
+        [[nodiscard]] bool IsTextureParam() const { return Type == "Texture";}
     };
 
     PLU_STRUCT()

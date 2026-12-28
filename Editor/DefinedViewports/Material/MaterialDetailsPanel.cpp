@@ -7,6 +7,7 @@
 
 #include "EditorAppContext.h"
 #include "PluEngine/Application.h"
+#include "PluEngine/AssetTypes/Image/ImageInfo.h"
 #include "PluEngine/AssetTypes/Material/Material.h"
 #include "PluEngine/Core/Reflection/TypeTraits.h"
 #include "PluEngine/Render/Shaders/ShaderManager.h"
@@ -45,9 +46,10 @@ void Plu::MaterialDetailsPanel::OnUpdate(float deltaTime)
 			if (TypeSerializer<TUsePointer<ShaderInfo>>::EditorControl(&material->MaterialShader, "Material's Shader")) {
 				PanelChangedAsset();
 			}
+		    ImGui::SeparatorText("Parameters");
 		    for (const auto& param : material->Parameters) {
-		        if (param.ShaderParam.Type == "Texture") {
-		            ImGui::Text("Texture Parameter here %s", param.ShaderParam.Name.CStr());
+		        if (param.ShaderParam.IsTextureParam()) {
+		            TypeSerializer<TUsePointer<ImageInfo>>::EditorControl(param.Data, param.ShaderParam.Name);
 		            continue;
 		        }
 		        if (param.ShaderParam.NumElements == 1) {

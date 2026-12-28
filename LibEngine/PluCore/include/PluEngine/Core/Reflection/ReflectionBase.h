@@ -235,6 +235,7 @@ namespace Plu
 		HashMap<String, TypeInfo*> mTypeMap;
 		HashMap<String, EnumInfo*> mEnumMap;
 		HashMap<String, PrimitiveTypeInfo*> mPrimitiveTypeMap;
+		HashMap<String, PrimitiveTypeInfo*> mPrimitiveTypeMapByT;
 		TUsePointer<EngineObjectManager> mObjectManager;
 		TUsePointer<EngineAssetManager> mAssetManager;
 		friend class Application;
@@ -274,6 +275,14 @@ namespace Plu
 		void AddPrimitiveType(const String& name);
 
 		PrimitiveTypeInfo* FindPrimitiveByName(const String& name);
+	    template<typename T>
+		PrimitiveTypeInfo* FindPrimitiveByT()
+	    {
+	        if (mPrimitiveTypeMapByT.Contains(typeid(T).name())) {
+	            return mPrimitiveTypeMapByT[typeid(T).name()];
+	        }
+	        return nullptr;
+	    }
 	};
 
 	String PLUCORE_API GetTypeNameFromPython(pybind11::type type);
@@ -428,6 +437,7 @@ namespace Plu
 		typeInfo->FromPythonPtr = [](pybind11::handle source, void* outValue) {*static_cast<T*>(outValue) = source.cast<T>();};
 
 		mPrimitiveTypeMap.Insert(name, typeInfo);
+	    mPrimitiveTypeMapByT.Insert(typeid(T).name(), typeInfo);
 	}
 
 #define REFLECTION_PRIMITIVE_TYPE(x) TypeRegistry::GetInstance()->AddPrimitiveType<x>(#x);

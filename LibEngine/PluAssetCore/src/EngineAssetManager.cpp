@@ -146,44 +146,34 @@ namespace
 
     bool ReadBinaryDescriptorHeader(const Path& assetPath, Plu::AssetDescriptorHeader& out)
     {
-        FILE* file = nullptr;
-#ifdef _WIN32
-        _wfopen_s(&file, StringW::FromNarrow(assetPath.CStr()).CStr(), L"rb");
-#else
-        file = fopen(assetPath.CStr(), "rb");
-#endif
-        if (!file) {
+        // Wide path: on Windows the narrow overload goes through the ANSI code page.
+        Plu::BinaryFileReader reader(PathW(assetPath.ToString().ToWide()));
+        if (!reader.IsOpen()) {
             PLU_CORE_ERROR("Cannot open binary asset {}!", assetPath.CStr());
             return false;
         }
 
         UInt32 magic = 0;
         UInt32 version = 0;
-        bool headerRead = fread(&magic, sizeof(UInt32), 1, file) == 1
-                       && fread(&version, sizeof(UInt32), 1, file) == 1;
+        const bool headerRead = reader.Read(magic) && reader.Read(version);
 
         constexpr UInt32 kMaxKnownAssetVersion = 3;
         if (!headerRead || magic != 0x41554C50 || version < 1 || version > kMaxKnownAssetVersion) {
             PLU_CORE_ERROR("File {} has invalid magic or version!", assetPath.CStr());
-            fclose(file);
             return false;
         }
 
         // Upper bound only guards against allocating garbage from a corrupted file.
         constexpr UInt32 kMaxTypeNameLength = 1024;
         UInt32 typeLength = 0;
-        if (fread(&typeLength, sizeof(UInt32), 1, file) != 1 || typeLength == 0 || typeLength > kMaxTypeNameLength) {
+        if (!reader.Read(typeLength) || typeLength == 0 || typeLength > kMaxTypeNameLength) {
             PLU_CORE_ERROR("File {} has an invalid type name length!", assetPath.CStr());
-            fclose(file);
             return false;
         }
         DynamicArray<char> typeBuffer;
         typeBuffer.Resize(typeLength + 1);
         UInt64 uuid = 0;
-        bool bodyRead = fread(typeBuffer.Data(), sizeof(char), typeLength, file) == typeLength
-                     && fread(&uuid, sizeof(UInt64), 1, file) == 1;
-        fclose(file);
-        if (!bodyRead) {
+        if (!reader.ReadArray(typeBuffer.Data(), typeLength) || !reader.Read(uuid)) {
             PLU_CORE_ERROR("File {} has a truncated header!", assetPath.CStr());
             return false;
         }
@@ -495,6 +485,8 @@ Plu::TUsePointer<Plu::IAssetData> Plu::EngineAssetManager::GetAssetData(Path ass
 
 DynamicArray<Plu::TUsePointer<Plu::IAssetLoader>> Plu::EngineAssetManager::GetAssetLoadersForExtension(String extension)
 {
+    // Loaders list their extensions in lower case; files may come as "IMG_001.JPG".
+    extension.ToLowerInPlace();
     std::shared_lock lock(mMutex);
     DynamicArray<Plu::TUsePointer<Plu::IAssetLoader>> assetLoaders;
     for (const auto& loader : mAssetLoaders) {
@@ -653,10 +645,11 @@ void Plu::EngineAssetManager::ConstructPythonAssetDictionary(Path file)
 
     if (file.GetExtension() != ".py") return;
 
-    std::ofstream out(file.CStr(), std::ios::binary);
+    BinaryFileWriter writer(file);
+    if (!writer.IsOpen()) return;
 
-    auto writeLine = [&out](const String& line) {
-        out.write(line.CStr(), static_cast<std::streamsize>(line.Length()));
+    auto writeLine = [&writer](const String& line) {
+        writer.Write(line.CStr(), line.Length());
     };
 
     // Turn an arbitrary preset/channel/asset name into a valid Python identifier so it can be
@@ -698,7 +691,7 @@ void Plu::EngineAssetManager::ConstructPythonAssetDictionary(Path file)
         writeLine("    " + toIdentifier(name) + " = \"" + name + "\"\n");
     }
 
-    out.close();
+    writer.CloseFile();
 }
 
 void Plu::EngineAssetManager::MarkAssetDirty(TUsePointer<AssetDescriptor> assetDesc)

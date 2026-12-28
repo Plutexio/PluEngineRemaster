@@ -46,7 +46,12 @@ void Plu::MaterialInfo::SyncParameters(const DynamicArray<ShaderParameter>& shad
             continue;
         }
 
-        PrimitiveTypeInfo* primType = TypeRegistry::GetInstance()->FindPrimitiveByName(shaderParam.Type);
+        PrimitiveTypeInfo* primType;
+        if (shaderParam.IsTextureParam()) {
+            primType = TypeRegistry::GetInstance()->FindPrimitiveByT<UInt64>();
+        } else {
+            primType = TypeRegistry::GetInstance()->FindPrimitiveByName(shaderParam.Type);
+        }
         if (!primType) {
             PLU_CORE_WARN("Material sync: shader parameter '{}' has unknown type '{}', skipping",
                           shaderParam.Name.CStr(), shaderParam.Type.CStr());
