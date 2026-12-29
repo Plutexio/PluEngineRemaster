@@ -41,6 +41,7 @@ namespace Plu
         Bool DirLightPresent = false;
         Vec3 DirLightDirection;
         Vec3 DirLightColor;
+        Matrix4 DirLightMatrix;
 
         DynamicArray<Matrix4> Instances;
         DynamicArray<RenderItem> OpaqueItems;

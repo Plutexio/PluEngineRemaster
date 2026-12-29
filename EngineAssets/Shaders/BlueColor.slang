@@ -1,15 +1,5 @@
-struct VSInput
-{
-    float3 Pos;
-}
+import Core;
 
-struct ShaderFrameData
-{
-    float4x4 ProjectionMatrix;
-    float4x4 ViewMatrix;
-    uint64_t Time;
-    float TimeF;
-}
 
 struct PushConstants
 {

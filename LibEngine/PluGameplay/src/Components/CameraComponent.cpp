@@ -36,6 +36,7 @@ Plu::CameraView Plu::ICamera::GetCameraView()
 	view.View = glm::inverse(
 		glm::translate(Matrix4(1.0f), GetCameraLocation()) *
 		glm::mat4_cast(glm::quat(glm::radians(GetCameraRotation()))));
+    view.CameraLocation = GetCameraLocation();
 	return view;
 }
 

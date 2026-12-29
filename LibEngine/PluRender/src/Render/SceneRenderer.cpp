@@ -185,7 +185,9 @@ void Plu::SceneRenderer::RenderScene(TUsePointer<SceneWorld> world, DynamicArray
         cameraView.View = glm::inverse(
         glm::translate(Matrix4(1.0f), dirLight->GetObjectLocation()) *
         glm::mat4_cast(glm::quat(glm::radians(dirLight->GetObjectRotation()))));
+        cameraView.CameraLocation = dirLight->GetObjectLocation();
 
+        renderView->DirLightMatrix = cameraView.Projection * cameraView.View;
         renderView->View = cameraView;
         renderView->TargetID = mDirLightTargets[idx];
         mAppInfo->AppGraphicsApiController->RenderView(renderView);

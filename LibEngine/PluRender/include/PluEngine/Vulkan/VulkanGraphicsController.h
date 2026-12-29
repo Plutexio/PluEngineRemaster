@@ -57,6 +57,7 @@ namespace Plu
         PluUUID Uuid;
         String Name;
         RenderTargetType Type = RenderTargetType::COLOR3;
+        UInt64 SampleTextureIdx = -1;
         bool CanBeSampled = false;
 
         [[nodiscard]] bool HasColor() const;
@@ -162,7 +163,7 @@ namespace Plu
         void CreateDescriptorPool();
         void CreateDescriptorSetLayout();
         void AllocateDescriptorSet();
-        void UpdateDescriptorSet(TextureVkItems texture);
+        void UpdateDescriptorSet(UInt64 index, TUsePointer<TextureView> view) const;
         TUsePointer<PushConstantsBuffer<ShaderFrameData>> AcquireViewDataBuffer();
 
         void CreateSampler();

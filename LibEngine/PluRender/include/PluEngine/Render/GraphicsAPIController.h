@@ -29,11 +29,15 @@ namespace Plu
     {
         Matrix4 ProjectionMatrix = Matrix4(1.0f);
         Matrix4 ViewMatrix = Matrix4(1.0f);
+        Vec3 CameraLocation;
+
         UInt64 Time = 0;
         float TimeF = 0.0f;
+        
         ShaderBool HasDirLight = false;
         Vec3 DirLightDirection;
         Vec3 DirLightColor;
+        Matrix4 DirLightMatrix;
     };
 
     enum class SpecialShader

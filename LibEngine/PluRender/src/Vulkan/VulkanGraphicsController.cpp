@@ -652,11 +652,11 @@ void Plu::VulkanGraphicsController::AllocateDescriptorSet()
     descriptorSetAllocateInfo.pSetLayouts = &mDescriptorSetLayout;
     vkAllocateDescriptorSets(mPluVkContext.LogicalDevice, &descriptorSetAllocateInfo, &mDescriptorSet);
 }
-void Plu::VulkanGraphicsController::UpdateDescriptorSet(TextureVkItems texture)
+void Plu::VulkanGraphicsController::UpdateDescriptorSet(UInt64 index, TUsePointer<TextureView> view) const
 {
     VkDescriptorImageInfo info;
     info.imageLayout = VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL;
-    info.imageView = *texture.View->GetVulkanImageView();
+    info.imageView = *view->GetVulkanImageView();
     info.sampler = *mSampler->GetVulkanSampler();
 
     VkWriteDescriptorSet writeDescSet{};
@@ -664,7 +664,7 @@ void Plu::VulkanGraphicsController::UpdateDescriptorSet(TextureVkItems texture)
     writeDescSet.dstSet = mDescriptorSet;
     writeDescSet.dstBinding = 0;
     writeDescSet.descriptorCount = 1;
-    writeDescSet.dstArrayElement = texture.Index;
+    writeDescSet.dstArrayElement = index;
     writeDescSet.descriptorType = VK_DESCRIPTOR_TYPE_COMBINED_IMAGE_SAMPLER;
     writeDescSet.pImageInfo = &info;
     vkUpdateDescriptorSets(mPluVkContext.LogicalDevice, 1, &writeDescSet, 0, nullptr);
@@ -948,13 +948,32 @@ void Plu::VulkanGraphicsController::CreateRenderTargetImages(RenderTargetVkImpl&
         );
         TextureViewCreateInfo viewCi;
         viewCi.Aspect = TextureViewAspect::Depth;
-        if (target.CanBeSampled) viewCi.Swizzle = TextureViewSwizzle::AllFromR;
+        //if (target.CanBeSampled) viewCi.Swizzle = TextureViewSwizzle::AllFromR;
         target.DepthView = mAppInfo->AppObjectManager->CreateObjectForThread<TextureView>(lock,
             target.DepthImage.GetRaw(),
             &mPluVkContext,
             viewCi
         );
         TransitionImageLayout(*target.DepthImage->GetVulkanImage(), depthFormat, VK_IMAGE_LAYOUT_UNDEFINED, VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL, &mPluVkContext, true);
+    }
+    if (target.CanBeSampled) {
+        if (target.HasColor()) {
+            UInt64 idx;
+            if (mTexturesFreeSlots.TryPopFront(idx)) {
+                target.SampleTextureIdx = idx;
+                UpdateDescriptorSet(idx, target.View);
+            } else {
+                PLU_CORE_ERROR("No slots left for textures!");
+            }
+        } else if (target.HasDepth()) {
+            UInt64 idx;
+            if (mTexturesFreeSlots.TryPopFront(idx)) {
+                target.SampleTextureIdx = idx;
+                UpdateDescriptorSet(idx, target.DepthView);
+            } else {
+                PLU_CORE_ERROR("No slots left for textures!");
+            }
+        }
     }
 }
 
@@ -1134,7 +1153,7 @@ Plu::PluUUID Plu::VulkanGraphicsController::LoadTexture(TUsePointer<ImageInfo> i
         items.Index = static_cast<Int64>(idx);
         mTextures.Insert(uuid, items);
         mTexturesInLoading.Remove(uuid);
-        UpdateDescriptorSet(items);
+        UpdateDescriptorSet(idx, view);
         PLU_CORE_TRACE("Texture Loaded! UUID {}", uuid.toString());
     }, ETaskPrority::BACKGROUND);
 
@@ -1273,11 +1292,13 @@ void Plu::VulkanGraphicsController::RenderView(Plu::RenderView *renderView)
     ShaderFrameData frameData;
     frameData.ProjectionMatrix = renderView->View.Projection;
     frameData.ViewMatrix = renderView->View.View;
+    frameData.CameraLocation = renderView->View.CameraLocation;
     frameData.Time = 0;
     frameData.TimeF = 0.0f;
     frameData.HasDirLight = renderView->DirLightPresent;
     frameData.DirLightDirection = renderView->DirLightDirection;
     frameData.DirLightColor = renderView->DirLightColor;
+    frameData.DirLightMatrix = renderView->DirLightMatrix;
     TUsePointer<PushConstantsBuffer<ShaderFrameData>> viewDataBuffer = AcquireViewDataBuffer();
     viewDataBuffer->CopyToBuffer(&frameData);
     TUsePointer<GraphicsPipeline> lastPipeline;
@@ -1625,6 +1646,9 @@ void Plu::VulkanGraphicsController::DestroyRenderTarget(RenderTargetVkImpl rtVkI
     for (const TUsePointer<TextureView>& view : rtVkImpl.ChannelViewsImGui) destroyView(view);
     if (rtVkImpl.Image) mAppInfo->AppObjectManager->DestroyObject(rtVkImpl.Image->GetObjectHandle());
     if (rtVkImpl.DepthImage) mAppInfo->AppObjectManager->DestroyObject(rtVkImpl.DepthImage->GetObjectHandle());
+    if (rtVkImpl.SampleTextureIdx != -1) {
+        mTexturesFreeSlots.PushBack(rtVkImpl.SampleTextureIdx);
+    }
 }
 
 bool Plu::VulkanGraphicsController::IsMeshLoaded(PluUUID uuid, bool skeletal)

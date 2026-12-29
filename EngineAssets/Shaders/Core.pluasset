@@ -1,0 +1,14 @@
+{
+    "fields": [
+        {
+            "name": "Uuid",
+            "value": 3165353297894713606
+        },
+        {
+            "name": "RelativePathToSlang",
+            "value": "./Core.slang"
+        }
+    ],
+    "typeName": "ShaderInfo",
+    "uuid": 3165353297894713606
+}

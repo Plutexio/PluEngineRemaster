@@ -13,7 +13,8 @@
 namespace Plu
 {
 	constexpr float kCameraNearClip = 0.1f;
-	constexpr float kCameraFarClip  = 100000.0f;
+	constexpr float kCameraFarClip  = 100.0f;
+	// constexpr float kCameraFarClip  = 100000.0f;
 
 
 

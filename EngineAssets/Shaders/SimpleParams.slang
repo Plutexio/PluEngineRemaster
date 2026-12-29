@@ -1,19 +1,4 @@
-struct VSInput
-{
-    float3 Pos;
-    float3 Normal;
-    float2 UV;
-    float3 Color;
-    float3 Tangent;
-}
-
-struct ShaderFrameData
-{
-    float4x4 ProjectionMatrix;
-    float4x4 ViewMatrix;
-    uint64_t Time;
-    float TimeF;
-}
+import Core;
 
 struct ShaderParams
 {
