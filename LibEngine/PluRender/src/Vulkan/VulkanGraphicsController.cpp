@@ -7,6 +7,7 @@
 
 #include "PluBase/ThreadAffinity.h"
 #include "PluEngine/Vulkan/Images/TextureView.h"
+#include "PluEngine/Vulkan/Images/TextureSampler.h"
 #include "PluEngine/Core/ApplicationInfo.h"
 #include "PluEngine/Platform/Platform.h"
 #include "PluEngine/Platform/Window.h"
@@ -127,7 +128,7 @@ namespace
         return createInfo;
     }
 
-    void WriteMaterialParameter(char* bufferMemory, UInt64 bufferSize, const Plu::MaterialParameter& param)
+    void WriteMaterialParameter(char* bufferMemory, UInt64 bufferSize, const Plu::MaterialParameter& param, UInt32 textureID)
     {
         const Plu::ShaderParameter& shaderParam = param.ShaderParam;
         if (!param.Data || !param.PrimType || shaderParam.Offset < 0) return;
@@ -137,6 +138,18 @@ namespace
         const UInt64 elementCount = static_cast<UInt64>(std::max(shaderParam.NumElements, 1));
         const UInt64 hostSize = param.PrimType->TypeSize * elementCount;
         char* destination = bufferMemory + offset;
+
+        if (param.ShaderParam.IsTextureParam()) {
+            struct
+            {
+                UInt32 X;
+                UInt32 Y;
+            } X{};
+            X.X = textureID;
+            X.Y = 0;
+            memcpy(destination, &X, sizeof(X));
+            return;
+        }
 
         if (hostSize == shaderParam.Size) {
             memcpy(destination, param.Data, hostSize);
@@ -377,6 +390,9 @@ void Plu::VulkanGraphicsController::CreateLogicalDeviceAndQueues() {
     VkPhysicalDeviceVulkan12Features enabledVk12Features = {};
     enabledVk12Features.sType = VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_VULKAN_1_2_FEATURES,
     enabledVk12Features.descriptorIndexing = true;
+    enabledVk12Features.descriptorBindingPartiallyBound = true;
+    enabledVk12Features.descriptorBindingSampledImageUpdateAfterBind = true;
+    enabledVk12Features.descriptorBindingUpdateUnusedWhilePending = true;
     enabledVk12Features.shaderSampledImageArrayNonUniformIndexing = true;
     enabledVk12Features.descriptorBindingVariableDescriptorCount = true;
     enabledVk12Features.runtimeDescriptorArray = true;
@@ -557,6 +573,7 @@ void Plu::VulkanGraphicsController::CreateDescriptorPool()
     poolCreateInfo.maxSets = 1;
     poolCreateInfo.poolSizeCount = sizes.Size();
     poolCreateInfo.pPoolSizes = sizes.Data();
+    poolCreateInfo.flags = VK_DESCRIPTOR_POOL_CREATE_UPDATE_AFTER_BIND_BIT;
     vkCreateDescriptorPool(mPluVkContext.LogicalDevice, &poolCreateInfo, nullptr, &mPluVkContext.DescriptorPool);
 }
 
@@ -594,7 +611,7 @@ void Plu::VulkanGraphicsController::CreateDepthPreviewPipelineLayout()
 void Plu::VulkanGraphicsController::CreateDescriptorSetLayout()
 {
     VkDescriptorBindingFlags bindingFlags[] = {
-        0
+        VK_DESCRIPTOR_BINDING_PARTIALLY_BOUND_BIT | VK_DESCRIPTOR_BINDING_UPDATE_AFTER_BIND_BIT | VK_DESCRIPTOR_BINDING_UPDATE_UNUSED_WHILE_PENDING_BIT
     };
     VkDescriptorSetLayoutBindingFlagsCreateInfo flagsInfo{};
     flagsInfo.sType = VK_STRUCTURE_TYPE_DESCRIPTOR_SET_LAYOUT_BINDING_FLAGS_CREATE_INFO;
@@ -614,6 +631,7 @@ void Plu::VulkanGraphicsController::CreateDescriptorSetLayout()
     layoutCreateInfo.pNext = &flagsInfo;
     layoutCreateInfo.bindingCount = bindings.Size();
     layoutCreateInfo.pBindings = bindings.Data();
+    layoutCreateInfo.flags = VK_DESCRIPTOR_POOL_CREATE_UPDATE_AFTER_BIND_BIT;
     vkCreateDescriptorSetLayout(mPluVkContext.LogicalDevice, &layoutCreateInfo, nullptr, &mDescriptorSetLayout);
 }
 
@@ -634,17 +652,22 @@ void Plu::VulkanGraphicsController::AllocateDescriptorSet()
     descriptorSetAllocateInfo.pSetLayouts = &mDescriptorSetLayout;
     vkAllocateDescriptorSets(mPluVkContext.LogicalDevice, &descriptorSetAllocateInfo, &mDescriptorSet);
 }
-void Plu::VulkanGraphicsController::UpdateDescriptorSet()
+void Plu::VulkanGraphicsController::UpdateDescriptorSet(TextureVkItems texture)
 {
-    //TODO
-    // VkWriteDescriptorSet writeDescSet{};
-    // writeDescSet.sType = VK_STRUCTURE_TYPE_WRITE_DESCRIPTOR_SET;
-    // writeDescSet.dstSet = mDescriptorSet;
-    // writeDescSet.dstBinding = 0;
-    // writeDescSet.descriptorCount = static_cast<uint32_t>(textureDescriptors.size());
-    // writeDescSet.descriptorType = VK_DESCRIPTOR_TYPE_COMBINED_IMAGE_SAMPLER;
-    // writeDescSet.pImageInfo = textureDescriptors.data();
-    // vkUpdateDescriptorSets(mPluVkContext.LogicalDevice, 1, &writeDescSet, 0, nullptr);
+    VkDescriptorImageInfo info;
+    info.imageLayout = VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL;
+    info.imageView = *texture.View->GetVulkanImageView();
+    info.sampler = *mSampler->GetVulkanSampler();
+
+    VkWriteDescriptorSet writeDescSet{};
+    writeDescSet.sType = VK_STRUCTURE_TYPE_WRITE_DESCRIPTOR_SET;
+    writeDescSet.dstSet = mDescriptorSet;
+    writeDescSet.dstBinding = 0;
+    writeDescSet.descriptorCount = 1;
+    writeDescSet.dstArrayElement = texture.Index;
+    writeDescSet.descriptorType = VK_DESCRIPTOR_TYPE_COMBINED_IMAGE_SAMPLER;
+    writeDescSet.pImageInfo = &info;
+    vkUpdateDescriptorSets(mPluVkContext.LogicalDevice, 1, &writeDescSet, 0, nullptr);
 }
 
 Plu::TUsePointer<Plu::PushConstantsBuffer<Plu::ShaderFrameData>> Plu::VulkanGraphicsController::AcquireViewDataBuffer()
@@ -654,6 +677,16 @@ Plu::TUsePointer<Plu::PushConstantsBuffer<Plu::ShaderFrameData>> Plu::VulkanGrap
         buffers.PushBack(CreateOwning<PushConstantsBuffer<ShaderFrameData>>(&mPluVkContext));
     }
     return buffers[mViewsRecordedThisFrame++];
+}
+void Plu::VulkanGraphicsController::CreateSampler()
+{
+    ThreadObjectCreationContext ctx(GetMainThreadId());
+    ThreadCreationLock lok(ctx);
+    mSampler = mAppInfo->AppObjectManager->CreateObjectForThread<TextureSampler>(lok, &mPluVkContext);
+
+    for (UInt64 i = 0; i < MaxTextures; i++) {
+        mTexturesFreeSlots.PushBack(i);
+    }
 }
 
 void Plu::VulkanGraphicsController::CreateCommandPool()
@@ -1032,6 +1065,62 @@ bool Plu::VulkanGraphicsController::IsMeshLoaded(TUsePointer<SkeletalMesh> skele
     return false;
 }
 
+bool Plu::VulkanGraphicsController::IsTextureLoaded(PluUUID uuid)
+{
+    return mTextures.Contains(uuid) || mTexturesInLoading.Contains(uuid);
+}
+
+Plu::PluUUID Plu::VulkanGraphicsController::LoadTexture(TUsePointer<ImageInfo> info)
+{
+    PluUUID uuid = info->Uuid;
+    mTexturesInLoading.Insert(uuid);
+    UInt64 idx;
+    bool res = mTexturesFreeSlots.TryPopFront(idx);
+    if (!res) {
+        PLU_CORE_ERROR("No slots for textures left!");
+        return 0;
+    }
+
+    mAppInfo->AppThreadPool->Run([info, this, uuid, idx]() {
+        const ThreadObjectCreationContext ctx(GetMainThreadId());
+        ThreadCreationLock lock(ctx);
+        TextureVkItems items;
+        VkFormat format = VK_FORMAT_UNDEFINED;
+        HashMap<UInt32, VkFormat> formats = {
+            {1, VK_FORMAT_R8_UNORM},
+            {2, VK_FORMAT_R8G8_UNORM},
+            {3, VK_FORMAT_R8G8B8A8_UNORM},
+            {4, VK_FORMAT_R8G8B8A8_UNORM}
+        };
+        format = formats[info->GetChannels()];
+        const TUsePointer<TextureImage> image = mAppInfo->AppObjectManager->CreateObjectForThread<TextureImage>(lock,
+            info,
+            format,
+            VK_IMAGE_TILING_OPTIMAL,
+            VK_IMAGE_USAGE_TRANSFER_DST_BIT | VK_IMAGE_USAGE_SAMPLED_BIT,
+            &mPluVkContext
+        );
+        TextureViewCreateInfo viewCI{};
+        if (info->GetChannels() == 1) viewCI.Swizzle = TextureViewSwizzle::AllFromR;
+        if (info->GetChannels() == 2) viewCI.Swizzle = TextureViewSwizzle::RGreyGAlpha;
+        TUsePointer<TextureView> view = mAppInfo->AppObjectManager->CreateObjectForThread<TextureView>(lock,
+            image.GetRaw(),
+            &mPluVkContext,
+            viewCI
+        );
+        items.Image = image;
+        items.View = view;
+        items.IsRenderTarget = false;
+        items.Index = static_cast<Int64>(idx);
+        mTextures.Insert(uuid, items);
+        mTexturesInLoading.Remove(uuid);
+        UpdateDescriptorSet(items);
+        PLU_CORE_TRACE("Texture Loaded! UUID {}", uuid.toString());
+    }, ETaskPrority::BACKGROUND);
+
+    return uuid;
+}
+
 void Plu::VulkanGraphicsController::RenderView(Plu::RenderView *renderView)
 {
     if (!mCommandBuffersStarted.load(std::memory_order_relaxed)) {
@@ -1186,6 +1275,17 @@ void Plu::VulkanGraphicsController::RenderView(Plu::RenderView *renderView)
         if (!IsMeshLoaded(opaqueItem->Mesh, false)) {
             continue;
         }
+        TUsePointer<IndexBuffer> indexBuffer;
+        TUsePointer<VertexBuffer> vertexBuffer;
+        mMeshesBuffers.Visit(opaqueItem->Mesh, [&vertexBuffer, &indexBuffer](std::pair<TOwningPointer<IndexBuffer>, TOwningPointer<VertexBuffer>> buffers) {
+            indexBuffer = buffers.first;
+            vertexBuffer = buffers.second;
+        });
+
+        if (!indexBuffer || !vertexBuffer) {
+            continue;
+        }
+
         TUsePointer<MaterialInfo> material = mAppInfo->AppAssetManager->GetAssetData(opaqueItem->Material);
         const bool hasMaterialShader = material && material->MaterialShader;
         const PluUUID shaderUuid = hasMaterialShader ? material->MaterialShader->Uuid : PluUUID(0);
@@ -1210,13 +1310,6 @@ void Plu::VulkanGraphicsController::RenderView(Plu::RenderView *renderView)
             lastPipeline = pipelineToUse;
         }
 
-        TUsePointer<IndexBuffer> indexBuffer;
-        TUsePointer<VertexBuffer> vertexBuffer;
-        mMeshesBuffers.Visit(opaqueItem->Mesh, [&vertexBuffer, &indexBuffer](std::pair<TOwningPointer<IndexBuffer>, TOwningPointer<VertexBuffer>> buffers) {
-            indexBuffer = buffers.first;
-            vertexBuffer = buffers.second;
-        });
-
         VkDeviceAddress paramBufferAddress = NULL;
         UInt64 bufferSize = hasMaterialShader ? mAppInfo->AppShaderManager->GetBufferSizeForShader(shaderUuid) : 0;
         if (bufferSize > 0 && !mMaterialsThatUpdated[shaderUuid].Contains(material->Uuid)) {
@@ -1236,7 +1329,28 @@ void Plu::VulkanGraphicsController::RenderView(Plu::RenderView *renderView)
             if (buffer) {
                 char* bufferMem = static_cast<char *>(buffer->GetMappedMemory());
                 for (const MaterialParameter& param: material->Parameters) {
-                    WriteMaterialParameter(bufferMem, buffer->GetSizeInBytes(), param);
+                    if (param.ShaderParam.IsTextureParam()) {
+                        UInt64 *idxPtr = static_cast<UInt64 *>(param.Data);
+                        if (*idxPtr == 0) {
+                            WriteMaterialParameter(bufferMem, buffer->GetSizeInBytes(), param, 0);
+                            continue;
+                        }
+                        if (!IsTextureLoaded(*idxPtr)) {
+                            TUsePointer<IAssetData> data = mAppInfo->AppAssetManager->GetAssetData(*idxPtr);
+                            if (data) {
+                                LoadTexture(DynamicCast<ImageInfo>(data));
+                            }
+                        }
+                        UInt32 textureIdx = 0;
+                        if ( mTextures.Contains(*idxPtr)) {
+                            TextureVkItems items{};
+                            mTextures.Find(*idxPtr, items);
+                            textureIdx = items.Index;
+                        }
+                        WriteMaterialParameter(bufferMem, buffer->GetSizeInBytes(), param, textureIdx);
+                    } else {
+                        WriteMaterialParameter(bufferMem, buffer->GetSizeInBytes(), param, 0);
+                    }
                 }
                 paramBufferAddress = buffer->GetAddress();
             }
@@ -1368,6 +1482,8 @@ void Plu::VulkanGraphicsController::Init(TUsePointer<SceneRenderer> sceneRendere
         AllocateCommandBuffers();
         CreateFences();
 
+        CreateSampler();
+
         PLU_CORE_INFO("VkAPI Initialized Vulkan Graphics API");
         mIsReadyToRender.store(true);
     });
@@ -1495,7 +1611,7 @@ bool Plu::VulkanGraphicsController::IsMeshLoaded(PluUUID uuid, bool skeletal)
     if (skeletal) {
         return false;
     } else {
-        return mMeshesBuffers.Contains(uuid);
+        return mMeshesBuffers.Contains(uuid) || mMeshesInLoading.Contains(uuid);
     }
 }
 

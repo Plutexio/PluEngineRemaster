@@ -63,6 +63,14 @@ Plu::TextureView::TextureView(VkImage image, VkFormat format, PluVkContext* cont
                 .a = VK_COMPONENT_SWIZZLE_ONE
             };
             break;
+        case TextureViewSwizzle::RGreyGAlpha:
+            viewCreateInfo.components = {
+                .r = VK_COMPONENT_SWIZZLE_R,
+                .g = VK_COMPONENT_SWIZZLE_R,
+                .b = VK_COMPONENT_SWIZZLE_R,
+                .a = VK_COMPONENT_SWIZZLE_G
+            };
+            break;
     }
 
     VkResult res = vkCreateImageView(context->LogicalDevice, &viewCreateInfo, nullptr, &mImageView);

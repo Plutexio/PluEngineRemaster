@@ -49,7 +49,13 @@ void Plu::MaterialDetailsPanel::OnUpdate(float deltaTime)
 		    ImGui::SeparatorText("Parameters");
 		    for (const auto& param : material->Parameters) {
 		        if (param.ShaderParam.IsTextureParam()) {
-		            TypeSerializer<TUsePointer<ImageInfo>>::EditorControl(param.Data, param.ShaderParam.Name);
+		            UInt64* ptr = static_cast<UInt64 *>(param.Data);
+		            TUsePointer<IAssetData> data = gApplicationInfo->AppAssetManager->GetAssetData(*ptr);
+		            TUsePointer<ImageInfo> imageInfo = data.IsValid() ? data : nullptr;
+		            if (TypeSerializer<TUsePointer<ImageInfo>>::EditorControl(&imageInfo, param.ShaderParam.Name)) {
+		                PanelChangedAsset();
+		            }
+		            *ptr = imageInfo.IsValid() ? imageInfo->Uuid.getUUID() : 0;
 		            continue;
 		        }
 		        if (param.ShaderParam.NumElements == 1) {

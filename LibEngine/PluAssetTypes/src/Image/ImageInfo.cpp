@@ -52,7 +52,13 @@ namespace Plu
         pixels.Resize(static_cast<UInt64>(width) * height * channels);
 
         const char* maps[] = {"R", "RG", "RGB", "RGBA"};
-        img.write(0, 0, width, height, maps[channels - 1], Magick::CharPixel, pixels.Data());
+        std::string map;
+        if (channels == 2 && contents.HasAlpha) {
+            map = "RA";
+        } else {
+            map = maps[channels - 1];
+        }
+        img.write(0, 0, width, height, map, Magick::CharPixel, pixels.Data());
         PLU_CORE_INFO("New Image loaded using ImageMagick! W {}, H {}, Map {}", width, height, maps[channels - 1]);
         return ImageInfo::FromPixels(width, height, channels, contents, std::move(pixels));
     }

@@ -17,6 +17,7 @@
 
 namespace Plu
 {
+    class TextureSampler;
     struct ShaderInfo;
     class TextureImage;
     class VertexBuffer;
@@ -51,7 +52,6 @@ namespace Plu
         TUsePointer<TextureImage> DepthImage;
         TUsePointer<TextureView> DepthView;
         TUsePointer<TextureView> DepthViewImGui;
-        // Single-channel previews (R, G, B), created when first asked for.
         StaticArray<TUsePointer<TextureView>, 3> ChannelViewsImGui;
 
         PluUUID Uuid;
@@ -66,6 +66,10 @@ namespace Plu
     class PLURENDER_API VulkanGraphicsController final : public GraphicsApiController
     {
         REFLECTION_BODY_VULKANGRAPHICSCONTROLLER()
+    public:
+        //Some constants
+        static constexpr VkFormat SwapchainImageFormat = VK_FORMAT_B8G8R8A8_UNORM;
+        static constexpr UInt64 MaxTextures = 2048;
     private:
         PluVkContext mPluVkContext = {};
         VulkanValidationSettings mValidationSettings;
@@ -107,6 +111,18 @@ namespace Plu
         ConcurrentHashSet<PluUUIDType> mMeshesInLoading;
         ConcurrentHashMap<PluUUIDType, std::pair<TOwningPointer<IndexBuffer>, TOwningPointer<VertexBuffer>>> mMeshesBuffers;
 
+        TUsePointer<TextureSampler> mSampler;
+        struct TextureVkItems
+        {
+            TUsePointer<TextureImage> Image;
+            TUsePointer<TextureView> View;
+            Int64 Index = -1;
+            bool IsRenderTarget = false;
+        };
+        ConcurrentHashSet<PluUUIDType> mTexturesInLoading;
+        ConcurrentHashMap<PluUUIDType, TextureVkItems> mTextures;
+        ConcurrentQueue<UInt64> mTexturesFreeSlots;
+
         HashMap<UInt64, HashSet<UInt64>> mMaterialsThatUpdated;
         StaticArray<HashMap<PluUUIDType, TOwningPointer<Buffer<char>>>, FramesInFlight> mMaterialBuffers;
 
@@ -144,8 +160,10 @@ namespace Plu
         void CreateDescriptorPool();
         void CreateDescriptorSetLayout();
         void AllocateDescriptorSet();
-        void UpdateDescriptorSet();
+        void UpdateDescriptorSet(TextureVkItems texture);
         TUsePointer<PushConstantsBuffer<ShaderFrameData>> AcquireViewDataBuffer();
+
+        void CreateSampler();
 
         void CreateCommandPool();
         void AllocateCommandBuffers();
@@ -169,10 +187,6 @@ namespace Plu
         VulkanGraphicsController() = default;
         ~VulkanGraphicsController() override = default;
 
-        //Some constants
-        static constexpr VkFormat SwapchainImageFormat = VK_FORMAT_B8G8R8A8_UNORM;
-        static constexpr UInt64 MaxTextures = 2048;
-
         bool IsReadyToRender() override;
         String APIShaderLangName() override;
 
@@ -184,12 +198,15 @@ namespace Plu
         PluUUID CreateRenderTarget(RenderTargetInfo *renderTargetInfo) override;
         void ResizeRenderTarget(PluUUID renderTargetUUID, int w, int h) override;
         void ReleaseRenderTarget(PluUUID renderTargetUUID) override;
-        ImTextureID GetImGuiTexture(PluUUIDType renderTarget, RenderTargetChannel channel = RenderTargetChannel::RGB) override;
+        ImTextureID GetImGuiTexture(PluUUIDType renderTarget, RenderTargetChannel channel) override;
         void DrawRenderTargetDepth(ImDrawList* drawList, PluUUIDType renderTarget, const Vec2& min, const Vec2& max, const Vec2& range) override;
         DynamicArray<RenderTargetUIInfo> GetRenderTargetsInfo() override;
 
         bool IsMeshLoaded(TUsePointer<StaticMesh> staticMesh) override;
         bool IsMeshLoaded(TUsePointer<SkeletalMesh> skeletalMesh) override;
+
+        bool IsTextureLoaded(PluUUID uuid) override;
+        PluUUID LoadTexture(TUsePointer<ImageInfo> info) override;
 
         void RenderView(Plu::RenderView *renderView) override;
 

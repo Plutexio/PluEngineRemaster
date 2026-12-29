@@ -17,7 +17,8 @@ namespace Plu
         None,
         AllFromR,
         AllFromG,
-        AllFromB
+        AllFromB,
+        RGreyGAlpha
     };
 
     PLU_ENUM(PyNamespace=Plu)

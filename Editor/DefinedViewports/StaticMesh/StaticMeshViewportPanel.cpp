@@ -111,7 +111,7 @@ void Plu::StaticMeshViewportPanel::OnUpdate(float deltaTime)
 		EnsureRenderTargetFits(imageSize);
 
 		const ImVec2 pos = ImGui::GetCursorScreenPos();
-		ImGui::Image(gApplicationInfo->AppGraphicsApiController->GetImGuiTexture(mRenderTargetID), imageSize);
+		ImGui::Image(gApplicationInfo->AppGraphicsApiController->GetImGuiTexture(mRenderTargetID, RenderTargetChannel::RGB), imageSize);
 
 		bool hovered = ImGui::IsMouseHoveringRect(pos, ImVec2(pos.x + imageSize.x, pos.y + imageSize.y));
 

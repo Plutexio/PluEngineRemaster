@@ -46,14 +46,33 @@ Plu::TextureImage::TextureImage(TUsePointer<ImageInfo> imageInfo, VkFormat image
     }
 
     if (imageInfo->HasPixels()) {
+        UInt64 bufferSize = mImageInfo->GetHeight() * mImageInfo->GetWidth();
+        if (imageInfo->GetChannels() == 3) {
+            bufferSize *= 4;
+        } else {
+            bufferSize *= mImageInfo->GetChannels();
+        }
         TransitionImageLayout(*GetVulkanImage(), mImageFormat, VK_IMAGE_LAYOUT_UNDEFINED, VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL, mContext);
         TOwningPointer<Buffer<UInt8> > stagingBuffer = CreateOwning<Buffer<UInt8> >(
             VK_BUFFER_USAGE_TRANSFER_SRC_BIT,
             VMA_ALLOCATION_CREATE_DEDICATED_MEMORY_BIT | VMA_ALLOCATION_CREATE_HOST_ACCESS_SEQUENTIAL_WRITE_BIT,
-            imageInfo->GetMemorySize(),
+            bufferSize,
             context
         );
-        stagingBuffer->UploadData(imageInfo->GetPixels());
+        if (imageInfo->GetChannels() == 3) {
+            DynamicArray<UInt8> dst;
+            dst.Resize(bufferSize);
+            DynamicArray<UInt8>& src = *imageInfo->GetPixels();
+            for (UInt64 i = 0; i < mImageInfo->GetHeight() * mImageInfo->GetWidth(); i++) {
+                dst[i * 4 + 0] = src[i * 3 + 0];
+                dst[i * 4 + 1] = src[i * 3 + 1];
+                dst[i * 4 + 2] = src[i * 3 + 2];
+                dst[i * 4 + 3] = 255;
+            }
+            stagingBuffer->UploadData(&dst);
+        } else {
+            stagingBuffer->UploadData(imageInfo->GetPixels());
+        }
         CopyBufferToImage(stagingBuffer.GetRaw(), this, mContext);
         TransitionImageLayout(*GetVulkanImage(), mImageFormat, VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL, VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL, mContext);
     }

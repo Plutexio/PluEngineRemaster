@@ -15,6 +15,7 @@
 
 namespace Plu
 {
+    struct ImageInfo;
     struct ShaderInfo;
     class SceneRenderer;
     struct SkeletalMesh;
@@ -80,15 +81,14 @@ namespace Plu
         virtual PluUUID CreateRenderTarget(RenderTargetInfo *renderTargetInfo) = 0;
         virtual void ResizeRenderTarget(PluUUID renderTargetUUID, int w, int h) = 0;
         virtual void ReleaseRenderTarget(PluUUID renderTargetUUID) = 0;
-        // Main thread. A depth-only target gives its depth as grayscale and ignores the channel.
-        virtual ImTextureID GetImGuiTexture(PluUUIDType renderTarget, RenderTargetChannel channel = RenderTargetChannel::RGB) = 0;
-        // Main thread. Adds the depth of a target to an ImGui draw list, with depth range.x..range.y
-        // stretched to black..white. min/max are ImGui screen coordinates. The first call loads the
-        // DepthPreview shader; nothing is drawn until it is compiled.
+        virtual ImTextureID GetImGuiTexture(PluUUIDType renderTarget, RenderTargetChannel channel) = 0;
         virtual void DrawRenderTargetDepth(ImDrawList* drawList, PluUUIDType renderTarget, const Vec2& min, const Vec2& max, const Vec2& range) = 0;
         virtual bool IsMeshLoaded(TUsePointer<StaticMesh> staticMesh) = 0;
         virtual bool IsMeshLoaded(TUsePointer<SkeletalMesh> skeletalMesh) = 0;
         virtual DynamicArray<RenderTargetUIInfo> GetRenderTargetsInfo() = 0;
+
+        virtual PluUUID LoadTexture(TUsePointer<ImageInfo> info) = 0;
+        virtual bool IsTextureLoaded(PluUUID uuid) = 0;
 
         virtual void RenderView(RenderView* renderView) = 0;
 
