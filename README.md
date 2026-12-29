@@ -20,6 +20,7 @@ C++,
 
 - [@Krzaak](https://www.github.com/Krzaak)
 - WojanPlayTV (No GitHub account, minor python script contributions)
+- Claude (Obviously, not hiding it. Really helpful, code was always checked by me before commits were made)
 
 
 ## License
