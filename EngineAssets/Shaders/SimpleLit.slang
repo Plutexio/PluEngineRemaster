@@ -26,6 +26,7 @@ struct ShaderParams
     float ShadowColorMultiplier;
     bool UseTexture;
     Sampler2D.Handle ColorTexture;
+    Sampler2D.Handle DirLightShadowMap;
 }
 
 struct PushConstants

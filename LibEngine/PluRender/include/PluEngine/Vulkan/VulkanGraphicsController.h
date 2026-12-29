@@ -57,6 +57,7 @@ namespace Plu
         PluUUID Uuid;
         String Name;
         RenderTargetType Type = RenderTargetType::COLOR3;
+        bool CanBeSampled = false;
 
         [[nodiscard]] bool HasColor() const;
         [[nodiscard]] bool HasDepth() const;

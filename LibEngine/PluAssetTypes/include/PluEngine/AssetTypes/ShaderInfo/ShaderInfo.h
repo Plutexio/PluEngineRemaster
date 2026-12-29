@@ -6,6 +6,7 @@
 #define PLUENGINE_SHADERINFO_H
 
 #include "PluEngine/Core/IAssetData.h"
+#include "PluEngine/EngineShaderParameters.h"
 #include "ShaderInfo.generated.h"
 
 namespace Plu
@@ -31,6 +32,7 @@ namespace Plu
         UInt64 Size = 1;
 
         [[nodiscard]] bool IsTextureParam() const { return Type == "Texture";}
+        [[nodiscard]] bool IsEngineParameter() const {return kEngineShaderParameters.Contains({Type, Name});}
     };
 
     PLU_STRUCT()

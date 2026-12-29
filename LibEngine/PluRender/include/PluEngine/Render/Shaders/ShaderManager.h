@@ -26,6 +26,7 @@ namespace Plu
     struct ShaderParameter;
     struct ShaderInfo;
     class Shader;
+
     PLU_CLASS()
     class PLURENDER_API ShaderManager : public EngineObject
     {

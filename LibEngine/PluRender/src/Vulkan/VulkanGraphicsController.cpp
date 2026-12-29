@@ -887,6 +887,7 @@ Plu::PluUUID Plu::VulkanGraphicsController::CreateRenderTarget(
     PluUUID uuid(id);
     RenderTargetVkImpl target;
     target.Uuid = uuid;
+    target.CanBeSampled = renderTargetInfo->CanBeSampled;
     target.Type = renderTargetInfo->Type;
     target.Name = renderTargetInfo->Name.IsEmpty() ? String::Format("Render Target {0}", id) : renderTargetInfo->Name;
     CreateRenderTargetImages(target, {renderTargetInfo->Width, renderTargetInfo->Height});
@@ -947,12 +948,12 @@ void Plu::VulkanGraphicsController::CreateRenderTargetImages(RenderTargetVkImpl&
         );
         TextureViewCreateInfo viewCi;
         viewCi.Aspect = TextureViewAspect::Depth;
+        if (target.CanBeSampled) viewCi.Swizzle = TextureViewSwizzle::AllFromR;
         target.DepthView = mAppInfo->AppObjectManager->CreateObjectForThread<TextureView>(lock,
             target.DepthImage.GetRaw(),
             &mPluVkContext,
             viewCi
         );
-        // The preview may sample the depth before anything has been rendered into it.
         TransitionImageLayout(*target.DepthImage->GetVulkanImage(), depthFormat, VK_IMAGE_LAYOUT_UNDEFINED, VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL, &mPluVkContext, true);
     }
 }
@@ -1606,6 +1607,7 @@ void Plu::VulkanGraphicsController::ResizeRenderTargetImpl(PluUUID uuid, IVec2 s
     newTarget.Uuid = uuid;
     newTarget.Name = oldTarget.Name;
     newTarget.Type = oldTarget.Type;
+    newTarget.CanBeSampled = oldTarget.CanBeSampled;
     CreateRenderTargetImages(newTarget, size);
     mRenderTargets.InsertOrAssign(uuid, newTarget);
 }

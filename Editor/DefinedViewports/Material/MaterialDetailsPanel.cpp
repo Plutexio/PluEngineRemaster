@@ -48,6 +48,7 @@ void Plu::MaterialDetailsPanel::OnUpdate(float deltaTime)
 			}
 		    ImGui::SeparatorText("Parameters");
 		    for (const auto& param : material->Parameters) {
+		        if (param.ShaderParam.IsEngineParameter()) continue;
 		        if (param.ShaderParam.IsTextureParam()) {
 		            UInt64* ptr = static_cast<UInt64 *>(param.Data);
 		            TUsePointer<IAssetData> data = gApplicationInfo->AppAssetManager->GetAssetData(*ptr);

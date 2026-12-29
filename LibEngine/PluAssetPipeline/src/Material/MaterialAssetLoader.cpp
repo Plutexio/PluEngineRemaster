@@ -49,6 +49,8 @@ bool Plu::MaterialAssetLoader::LoadAssetData(TUsePointer<AssetDescriptor> assetD
             TypeSerializer<TypeInfo*>::Deserialize(&dc, parameterJson["shaderParam"],
                                                    ShaderParameter::GetStaticClass(), &parameter.ShaderParam);
 
+            if (parameter.ShaderParam.IsEngineParameter()) continue;
+
             PrimitiveTypeInfo* primType;
             if (parameter.ShaderParam.IsTextureParam()) {
                 primType = TypeRegistry::GetInstance()->FindPrimitiveByT<UInt64>();
@@ -112,6 +114,7 @@ bool Plu::MaterialAssetLoader::DispatchAssetSave(TUsePointer<AssetDescriptor> as
 
     json["parameters"] = JSON::array();
     for (MaterialParameter& parameter : material->Parameters) {
+        if (parameter.ShaderParam.IsEngineParameter()) continue;
         PrimitiveTypeInfo* primType = parameter.PrimType;
         if (!primType || !parameter.Data) {
             PLU_CORE_WARN("Material save: parameter '{}' has no type or value, skipping",

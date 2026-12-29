@@ -36,7 +36,8 @@ namespace Plu
         RenderTargetType Type;
         int Width;
         int Height;
-        String Name; // Shown in the editor (Render / GPU, Texture Viewer)
+        String Name;
+        bool CanBeSampled = false;
     };
 }
 
