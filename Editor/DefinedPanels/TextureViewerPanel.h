@@ -24,7 +24,7 @@ namespace Plu
     private:
         PluUUIDType mRenderTarget = 0;
         bool mShowDepth = false;
-        RenderTargetChannel mChannel = RenderTargetChannel::RGB;
+        ColorChannel mChannel = ColorChannel::RGB;
         Vec2 mDepthRange = Vec2(0.0f, 1.0f);
         ImageViewNavigation mNavigation;
 

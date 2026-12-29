@@ -985,7 +985,7 @@ Plu::TUsePointer<Plu::TextureView> Plu::VulkanGraphicsController::CreatePreviewV
     return mAppInfo->AppObjectManager->CreateObjectForThread<TextureView>(lock, image.GetRaw(), &mPluVkContext, viewCi);
 }
 
-ImTextureID Plu::VulkanGraphicsController::GetImGuiTexture(PluUUIDType renderTarget, RenderTargetChannel channel)
+ImTextureID Plu::VulkanGraphicsController::GetImGuiTexture(PluUUIDType renderTarget, ColorChannel channel)
 {
     RenderTargetVkImpl impl;
     if (!mRenderTargets.Find(renderTarget, impl)) {
@@ -999,14 +999,33 @@ ImTextureID Plu::VulkanGraphicsController::GetImGuiTexture(PluUUIDType renderTar
             mRenderTargets.InsertOrAssign(renderTarget, impl);
         }
         view = impl.DepthViewImGui;
-    } else if (channel != RenderTargetChannel::RGB) {
+    } else if (channel != ColorChannel::RGB) {
         constexpr TextureViewSwizzle swizzles[] = {TextureViewSwizzle::AllFromR, TextureViewSwizzle::AllFromG, TextureViewSwizzle::AllFromB};
-        const UInt32 index = static_cast<UInt32>(channel) - static_cast<UInt32>(RenderTargetChannel::R);
+        const UInt32 index = static_cast<UInt32>(channel) - static_cast<UInt32>(ColorChannel::R);
         if (!impl.ChannelViewsImGui[index]) {
             impl.ChannelViewsImGui[index] = CreatePreviewView(impl.Image, TextureViewAspect::Color, swizzles[index]);
             mRenderTargets.InsertOrAssign(renderTarget, impl);
         }
         view = impl.ChannelViewsImGui[index];
+    }
+    return mImGuiRendererBackend->CreateTextureForImGui(*view->GetVulkanImageView());
+}
+ImTextureID Plu::VulkanGraphicsController::GetImGuiTextureForTexture(PluUUIDType textureUuid, ColorChannel channel)
+{
+    TextureVkItems items;
+    if (!mTextures.Find(textureUuid, items)) {
+        PLU_CORE_ERROR("Invalid Texture UUID!");
+        return ImTextureID_Invalid;
+    }
+    TUsePointer<TextureView> view = items.View;
+    if (channel != ColorChannel::RGB) {
+        constexpr TextureViewSwizzle swizzles[] = {TextureViewSwizzle::AllFromR, TextureViewSwizzle::AllFromG, TextureViewSwizzle::AllFromB};
+        const UInt32 index = static_cast<UInt32>(channel) - static_cast<UInt32>(ColorChannel::R);
+        if (!items.ChannelViewsImGui[index]) {
+            items.ChannelViewsImGui[index] = CreatePreviewView(items.Image, TextureViewAspect::Color, swizzles[index]);
+            mTextures.InsertOrAssign(textureUuid, items);
+        }
+        view = items.ChannelViewsImGui[index];
     }
     return mImGuiRendererBackend->CreateTextureForImGui(*view->GetVulkanImageView());
 }

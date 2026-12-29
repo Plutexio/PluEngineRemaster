@@ -111,7 +111,7 @@ void Plu::TextureViewerPanel::DrawToolbar(const RenderTargetUIInfo& target)
 		constexpr const char* channelNames[] = {"RGB", "R", "G", "B"};
 		for (int i = 0; i < IM_ARRAYSIZE(channelNames); i++) {
 			if (i > 0) ImGui::SameLine();
-			const RenderTargetChannel channel = static_cast<RenderTargetChannel>(i);
+			const ColorChannel channel = static_cast<ColorChannel>(i);
 			if (ImGui::RadioButton(channelNames[i], mChannel == channel)) mChannel = channel;
 		}
 	}
@@ -145,7 +145,7 @@ void Plu::TextureViewerPanel::DrawImage(const RenderTargetUIInfo& target)
 		if (mShowDepth) {
 			mApplicationInfo->AppGraphicsApiController->DrawRenderTargetDepth(drawList, target.UUID, min, max, mDepthRange);
 		} else {
-			const RenderTargetChannel channel = target.Type == RenderTargetType::COLOR1 ? RenderTargetChannel::R : mChannel;
+			const ColorChannel channel = target.Type == RenderTargetType::COLOR1 ? ColorChannel::R : mChannel;
 			const ImTextureID texture = mApplicationInfo->AppGraphicsApiController->GetImGuiTexture(target.UUID, channel);
 			drawList->AddImage(texture, ImVec2(min.x, min.y), ImVec2(max.x, max.y));
 		}

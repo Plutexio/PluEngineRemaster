@@ -58,8 +58,8 @@ namespace Plu
         String Name;
         RenderTargetType Type = RenderTargetType::COLOR3;
 
-        bool HasColor() const;
-        bool HasDepth() const;
+        [[nodiscard]] bool HasColor() const;
+        [[nodiscard]] bool HasDepth() const;
     };
 
     PLU_CLASS()
@@ -114,6 +114,7 @@ namespace Plu
         TUsePointer<TextureSampler> mSampler;
         struct TextureVkItems
         {
+            StaticArray<TUsePointer<TextureView>, 3> ChannelViewsImGui;
             TUsePointer<TextureImage> Image;
             TUsePointer<TextureView> View;
             Int64 Index = -1;
@@ -198,7 +199,8 @@ namespace Plu
         PluUUID CreateRenderTarget(RenderTargetInfo *renderTargetInfo) override;
         void ResizeRenderTarget(PluUUID renderTargetUUID, int w, int h) override;
         void ReleaseRenderTarget(PluUUID renderTargetUUID) override;
-        ImTextureID GetImGuiTexture(PluUUIDType renderTarget, RenderTargetChannel channel) override;
+        ImTextureID GetImGuiTexture(PluUUIDType renderTarget, ColorChannel channel) override;
+        ImTextureID GetImGuiTextureForTexture(PluUUIDType textureUuid, ColorChannel channel) override;
         void DrawRenderTargetDepth(ImDrawList* drawList, PluUUIDType renderTarget, const Vec2& min, const Vec2& max, const Vec2& range) override;
         DynamicArray<RenderTargetUIInfo> GetRenderTargetsInfo() override;
 

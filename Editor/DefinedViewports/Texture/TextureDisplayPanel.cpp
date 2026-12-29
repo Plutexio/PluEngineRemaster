@@ -7,6 +7,7 @@
 
 #include "PluEngine/Application.h"
 #include "PluEngine/AssetTypes/Image/ImageInfo.h"
+#include "PluEngine/Render/GraphicsAPIController.h"
 
 extern Plu::ApplicationInfo* gApplicationInfo;
 
@@ -29,8 +30,14 @@ void Plu::TextureDisplayPanel::OnUpdate(float deltaTime)
 	{
 		TUsePointer<ImageInfo> image = gApplicationInfo->AppAssetManager->GetAssetData(GetParentViewport()->GetAssetDescriptor());
 		if (image) {
-			// No renderer yet, so no GPU texture to show: only what the asset itself knows.
 			ImGui::Text("%u x %u, %u channel(s)", image->GetWidth(), image->GetHeight(), image->GetChannels());
+		    if (!gApplicationInfo->AppGraphicsApiController->IsTextureLoaded(image->Uuid)) {
+		        gApplicationInfo->AppGraphicsApiController->LoadTexture(image);
+		    }
+		    UInt32 width = image->GetWidth();
+		    UInt32 height = image->GetHeight();
+		    ImTextureID id = gApplicationInfo->AppGraphicsApiController->GetImGuiTextureForTexture(image->Uuid, ColorChannel::RGB);
+		    ImGui::Image(id, {static_cast<float>(width), static_cast<float>(height)});
 		}
 	}
 	EndPanel();

@@ -81,7 +81,8 @@ namespace Plu
         virtual PluUUID CreateRenderTarget(RenderTargetInfo *renderTargetInfo) = 0;
         virtual void ResizeRenderTarget(PluUUID renderTargetUUID, int w, int h) = 0;
         virtual void ReleaseRenderTarget(PluUUID renderTargetUUID) = 0;
-        virtual ImTextureID GetImGuiTexture(PluUUIDType renderTarget, RenderTargetChannel channel) = 0;
+        virtual ImTextureID GetImGuiTexture(PluUUIDType renderTarget, ColorChannel channel) = 0;
+        virtual ImTextureID GetImGuiTextureForTexture(PluUUIDType textureUuid, ColorChannel channel) = 0;
         virtual void DrawRenderTargetDepth(ImDrawList* drawList, PluUUIDType renderTarget, const Vec2& min, const Vec2& max, const Vec2& range) = 0;
         virtual bool IsMeshLoaded(TUsePointer<StaticMesh> staticMesh) = 0;
         virtual bool IsMeshLoaded(TUsePointer<SkeletalMesh> skeletalMesh) = 0;
