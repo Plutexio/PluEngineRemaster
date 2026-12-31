@@ -47,7 +47,21 @@ float CalculateShadow(float4 fragPosLightSpace)
     if (any(uv < 0.0) || any(uv > 1.0) || projCoords.z > 1.0) return 0.0;
 
     const float bias = 0.0005;
-    float closestDepth = ShaderInfo.Params.DirLightShadowMap.Sample(uv).r;
+    const int stepsToDo = 2;
+    int w = 0;
+    int h = 0;
+    ShaderInfo.Params.DirLightShadowMap.GetDimensions(w, h);
+    const float2 texelSize = 0.7 / float2(w, h);
+    float sum = 0;
+    for (int y = -stepsToDo; y <= stepsToDo; ++y)
+    {
+        for (int x = -stepsToDo; x <= stepsToDo; ++x)
+        {
+            float2 offset = float2(float(x), float(y)) * texelSize;
+            sum += ShaderInfo.Params.DirLightShadowMap.Sample(uv + offset).r;
+        }   
+    }
+    float closestDepth = sum / pow((stepsToDo * 2 + 1), 2);
     return projCoords.z - bias > closestDepth ? 1.0 : 0.0;
 }
 
