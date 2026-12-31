@@ -1093,6 +1093,20 @@ DynamicArray<Plu::RenderTargetUIInfo> Plu::VulkanGraphicsController::GetRenderTa
     });
     return infos;
 }
+IVec2 Plu::VulkanGraphicsController::GetRenderTargetSize(PluUUID uuid, bool depthAttachmentSize)
+{
+    RenderTargetVkImpl impl = mRenderTargets.FindOr(uuid, {});
+    if (depthAttachmentSize) {
+        if (impl.DepthImage) {
+            return {impl.DepthImage->GetInfo()->GetWidth(), impl.DepthImage->GetInfo()->GetHeight()};
+        }
+    } else {
+        if (impl.Image) {
+            return {impl.Image->GetInfo()->GetWidth(), impl.Image->GetInfo()->GetHeight()};
+        }
+    }
+    return {1,1}; //So the 0/0 devision would not fail
+}
 
 bool Plu::VulkanGraphicsController::IsMeshLoaded(TUsePointer<StaticMesh> staticMesh)
 {
@@ -1195,8 +1209,10 @@ void Plu::VulkanGraphicsController::RenderView(Plu::RenderView *renderView)
         view = depthView;
     }
 
-    renderView->View.CalculateProjectionMatrix({image->GetInfo()->GetWidth(), image->GetInfo()->GetHeight()});
-    renderView->View.Projection[1][1] *= -1;
+    if (!renderView->View.ProjectionCalculated) {
+        renderView->View.CalculateProjectionMatrix({image->GetInfo()->GetWidth(), image->GetInfo()->GetHeight()});
+        renderView->View.Projection[1][1] *= -1;
+    }
 
     DynamicArray<VkImageMemoryBarrier2> outputBarriers{};
 

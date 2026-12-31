@@ -45,6 +45,7 @@ namespace Plu
 		CameraOptions Options;
 		Matrix4 View = Matrix4(1.0f);
 		Matrix4 Projection = Matrix4(1.0f);
+	    bool ProjectionCalculated = false;
 	    Vec3 CameraLocation;
 
 		void CalculateProjectionMatrix(IVec2 size);

@@ -27,6 +27,7 @@ Matrix4 Plu::CameraOptions::GetProjectionMatrix(int width, int height) const
 void Plu::CameraView::CalculateProjectionMatrix(IVec2 size)
 {
 	Projection = Options.GetProjectionMatrix(size.x, size.y);
+    ProjectionCalculated = true;
 }
 
 Plu::CameraView Plu::ICamera::GetCameraView()

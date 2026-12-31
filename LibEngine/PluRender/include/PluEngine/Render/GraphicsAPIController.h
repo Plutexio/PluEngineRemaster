@@ -91,6 +91,7 @@ namespace Plu
         virtual bool IsMeshLoaded(TUsePointer<StaticMesh> staticMesh) = 0;
         virtual bool IsMeshLoaded(TUsePointer<SkeletalMesh> skeletalMesh) = 0;
         virtual DynamicArray<RenderTargetUIInfo> GetRenderTargetsInfo() = 0;
+        virtual IVec2 GetRenderTargetSize(PluUUID uuid, bool depthAttachmentSize) = 0;
 
         virtual PluUUID LoadTexture(TUsePointer<ImageInfo> info) = 0;
         virtual bool IsTextureLoaded(PluUUID uuid) = 0;

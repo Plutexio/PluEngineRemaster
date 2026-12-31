@@ -205,6 +205,7 @@ namespace Plu
         ImTextureID GetImGuiTextureForTexture(PluUUIDType textureUuid, ColorChannel channel) override;
         void DrawRenderTargetDepth(ImDrawList* drawList, PluUUIDType renderTarget, const Vec2& min, const Vec2& max, const Vec2& range) override;
         DynamicArray<RenderTargetUIInfo> GetRenderTargetsInfo() override;
+        IVec2 GetRenderTargetSize(PluUUID uuid, bool depthAttachmentSize) override;
 
         bool IsMeshLoaded(TUsePointer<StaticMesh> staticMesh) override;
         bool IsMeshLoaded(TUsePointer<SkeletalMesh> skeletalMesh) override;

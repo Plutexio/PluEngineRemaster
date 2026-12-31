@@ -14,6 +14,7 @@
 #include "PluEngine/Gameplay/Scenes/SceneManager.h"
 #include "PluEngine/Gameplay/Scenes/SceneWorld.h"
 #include "PluEngine/Platform/Window.h"
+#include "PluEngine/PluUtils.h"
 #include "PluEngine/Render/Components/InstancedStaticMeshComponent.h"
 #include "PluEngine/Render/Components/SkeletalMeshComponent.h"
 #include "PluEngine/Render/Components/StaticMeshComponent.h"
@@ -21,6 +22,57 @@
 #include "PluEngine/Render/RenderStructs.h"
 #include "PluEngine/Render/RenderTarget.h"
 #include "PluEngine/Render/Shaders/ShaderManager.h"
+
+namespace 
+{
+    //Emmm this is from stack overflow somewhere. Lets pretend I know how it works
+    Plu::StaticArray<Vec3, 8> FrustumCorners(const Matrix4& camView, float fovY, float aspect, float zNear, float shadowDistance)
+    {
+        const Matrix4 proj  = glm::perspectiveRH_ZO(fovY, aspect, zNear, shadowDistance);
+        const Matrix4 invVP = glm::inverse(proj * camView);
+
+        Plu::StaticArray<Vec3, 8> out = {};
+        int i = 0;
+        for (float x : {-1.0f, 1.0f})
+            for (float y : {-1.0f, 1.0f})
+                for (float z : {0.0f, 1.0f})
+                {
+                    const Vec4 p = invVP * Vec4(x, y, z, 1.0f);
+                    out[i++] = Vec3(p) / p.w;
+                }
+        return out;
+    }
+
+    struct LightMatrices
+    {
+        Matrix4 View;
+        Matrix4 Projection;
+    };
+    LightMatrices LightViewProj(const Plu::StaticArray<Vec3, 8>& frustum, Vec3 lightDir, float casterDistance)
+    {
+        lightDir = glm::normalize(lightDir);
+
+        Vec3 center(0.0f);
+        for (const auto& c : frustum) center += c;
+        center /= 8.0f;
+
+        const Vec3 up = std::abs(lightDir.y) > 0.99f ? Vec3(0, 0, 1) : Vec3(0, 1, 0);
+        const Matrix4 view = glm::lookAtRH(center - lightDir, center, up);
+
+        Vec3 mn(std::numeric_limits<float>::max());
+        Vec3 mx(std::numeric_limits<float>::lowest());
+        for (const auto& c : frustum)
+        {
+            const Vec3 p = Vec3(view * glm::vec4(c, 1.0f));
+            mn = glm::min(mn, p);
+            mx = glm::max(mx, p);
+        }
+
+        mx.z += casterDistance;
+
+        return {.View = view, .Projection = glm::orthoRH_ZO(mn.x, mx.x, mn.y, mx.y, -mx.z, -mn.z)};
+    }
+}
 
 void Plu::SceneRenderer::SubscribeSceneEvents(TUsePointer<SceneWorld> world)
 {
@@ -152,52 +204,45 @@ void Plu::SceneRenderer::RenderScene(TUsePointer<SceneWorld> world, DynamicArray
     }
     TUsePointer<DirectionalLight> dirLight = world->GetSceneDirectionalLight();
     renderView->DirLightPresent = dirLight.IsValid();
-    bool dirLightRequired = false;
-    if (dirLight.IsValid()) {
-        for (auto view : *views) {
-            if (view.second.Options.RenderShadows) {
-                dirLightRequired = true;
-                break;
-            }
-        }
-    }
     if (dirLight) {
         renderView->DirLightDirection = dirLight->GetObjectForwardVector();
         renderView->DirLightColor = dirLight->GetLightColor() * dirLight->GetLightIntensity();
     }
-    if (dirLightRequired) {
-        UInt32 idx = mDirLightTargetsThisFrame;
-        mDirLightTargetsThisFrame++;
-        if (mDirLightTargets.Size() < idx + 1) {
-            RenderTargetInfo info{};
-            info.Height = kDirLightViewSize;
-            info.Width = kDirLightViewSize;
-            info.Type = RenderTargetType::DEPTH;
-            info.Name = String::Format("Dir Light Shadow {0}", idx);
-            info.CanBeSampled = true;
-            PluUUID newTargetUuid = mAppInfo->AppGraphicsApiController->CreateRenderTarget(&info);
-            mDirLightTargets.PushBack(newTargetUuid);
-        }
-        CameraView cameraView;
-        cameraView.Options.CameraPerspective = PerspectiveType::Orthographic;
-        cameraView.Options.OrthoWidth = 200;
-        cameraView.CalculateProjectionMatrix({kDirLightViewSize, kDirLightViewSize});
-        cameraView.View = glm::inverse(
-        glm::translate(Matrix4(1.0f), dirLight->GetObjectLocation()) *
-        glm::mat4_cast(glm::quat(glm::radians(dirLight->GetObjectRotation()))));
-        cameraView.CameraLocation = dirLight->GetObjectLocation();
-
-        Matrix4 proj = cameraView.Projection;
-        proj[1][1] *= -1;
-        renderView->DirLightMatrix = proj * cameraView.View;
-        renderView->View = cameraView;
-        renderView->TargetID = mDirLightTargets[idx];
-        renderView->DirLightTargetID = renderView->TargetID;
-        mAppInfo->AppGraphicsApiController->RenderView(renderView);
-    }
-
-
     for (std::pair<UInt64, CameraView> view: *views) {
+        if (view.second.Options.RenderShadows && dirLight.IsValid()) {
+            UInt32 idx = mDirLightTargetsThisFrame;
+            mDirLightTargetsThisFrame++;
+            if (mDirLightTargets.Size() < idx + 1) {
+                RenderTargetInfo info{};
+                info.Height = kDirLightViewSize;
+                info.Width = kDirLightViewSize;
+                info.Type = RenderTargetType::DEPTH;
+                info.Name = String::Format("Dir Light Shadow {0}", idx);
+                info.CanBeSampled = true;
+                PluUUID newTargetUuid = mAppInfo->AppGraphicsApiController->CreateRenderTarget(&info);
+                mDirLightTargets.PushBack(newTargetUuid);
+            }
+
+            IVec2 size = mAppInfo->AppGraphicsApiController->GetRenderTargetSize(view.first, true);
+            auto corners = FrustumCorners(view.second.View, glm::radians(view.second.Options.FieldOfView), static_cast<float>(size.x) / static_cast<float>(size.y), kCameraNearClip, 80);
+            auto lightVP = LightViewProj(corners, renderView->DirLightDirection, 200);
+
+            CameraView cameraView;
+            cameraView.Options.CameraPerspective = PerspectiveType::Orthographic;
+            cameraView.Options.OrthoWidth = 200;
+            cameraView.Projection = lightVP.Projection;
+            cameraView.ProjectionCalculated = true;
+            cameraView.View = lightVP.View;
+            cameraView.CameraLocation = dirLight->GetObjectLocation();
+
+            Matrix4 proj = cameraView.Projection;
+            //proj[1][1] *= -1;
+            renderView->DirLightMatrix = proj * cameraView.View;
+            renderView->View = cameraView;
+            renderView->TargetID = mDirLightTargets[idx];
+            renderView->DirLightTargetID = renderView->TargetID;
+            mAppInfo->AppGraphicsApiController->RenderView(renderView);
+        }
         renderView->View = view.second;
         renderView->TargetID = view.first;
         mAppInfo->AppGraphicsApiController->RenderView(renderView);
