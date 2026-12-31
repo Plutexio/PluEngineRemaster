@@ -40,15 +40,15 @@ VSOut main(VSInput input, int vertexId : SV_VulkanVertexID)
     return out;
 }
 
-float CalculateShadow(float4 fragSpaceLightPos)
+float CalculateShadow(float4 fragPosLightSpace)
 {
-    float3 projCoords = fragSpaceLightPos.xyz / fragSpaceLightPos.w;
-    projCoords = projCoords * 0.5 + 0.5;
-    float closestDepth = ShaderInfo.Params.DirLightShadowMap.Sample(projCoords.xy).r; 
-    float currentDepth = projCoords.z;
-    float shadow = currentDepth > closestDepth  ? 1.0 : 0.0;
+    float3 projCoords = fragPosLightSpace.xyz / fragPosLightSpace.w;
+    float2 uv = projCoords.xy * 0.5 + 0.5;
+    if (any(uv < 0.0) || any(uv > 1.0) || projCoords.z > 1.0) return 0.0;
 
-    return shadow;
+    const float bias = 0.0005;
+    float closestDepth = ShaderInfo.Params.DirLightShadowMap.Sample(uv).r;
+    return projCoords.z - bias > closestDepth ? 1.0 : 0.0;
 }
 
 [shader("fragment")]
@@ -71,11 +71,12 @@ float4 main(VSOut in)
 
     float3 viewDir = normalize(ShaderInfo.FrameData.CameraLocation - in.FragPos.xyz);
     float spec = 0.0;
-    float3 halfwayDir = normalize(ShaderInfo.FrameData.DirLightDirection + viewDir);  
+    float3 halfwayDir = normalize(-ShaderInfo.FrameData.DirLightDirection + viewDir);  
     spec = pow(max(dot(in.Normal, halfwayDir), 0.0), 64.0);
     float3 colorSpecular = spec * lightColor; 
 
     float shadow = CalculateShadow(in.FragPosLightSpace);
     float3 colorF = (colorAmbient + (1.0 - shadow) * (colorDiffuse + colorSpecular)) * color;
+    //return float4(float3(shadow), 1.0f);
     return float4(colorF, 1.0f);
 }

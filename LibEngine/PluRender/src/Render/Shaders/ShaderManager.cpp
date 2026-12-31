@@ -46,6 +46,16 @@ static void UpdateShaderTimestamps(const Plu::PathW& timestampsPath, const JSON&
     Plu::DiskManager::SaveJson(timestampsPath.ToString(), timestamps);
 }
 
+static void LogShaderDiagnostics(const Plu::Path& slangPath, slang::IBlob* diagnostics, bool failed)
+{
+    const char* message = diagnostics ? static_cast<const char*>(diagnostics->getBufferPointer()) : "no diagnostics";
+    if (failed) {
+        PLU_CORE_ERROR("Shader compilation error in {}: {}", slangPath.ToString(), message);
+    } else if (diagnostics) {
+        PLU_CORE_WARN("Shader compilation warning in {}: {}", slangPath.ToString(), message);
+    }
+}
+
 void InitWorkerThread()
 {
     slang::createGlobalSession(gSlangGlobalSession.writeRef());
@@ -151,10 +161,9 @@ Plu::Path Plu::ShaderManager::CompileShaderOnWorker(Path slangPath, ApplicationI
     Slang::ComPtr<slang::IBlob> diagnosticsBlob;
     Slang::ComPtr shaderModule(gSlangSession->loadModuleFromSource(slangPath.GetStem().CStr(), slangPath.CStr(), nullptr, diagnosticsBlob.writeRef()));
 
-    if (diagnosticsBlob) {
-        PLU_CORE_ERROR("Shader compilation error: {}", static_cast<const char*>(diagnosticsBlob->getBufferPointer()));
-        return "";
-    }
+    // Slang fills the diagnostics blob for warnings too, so only the result decides whether it failed.
+    LogShaderDiagnostics(slangPath, diagnosticsBlob, !shaderModule);
+    if (!shaderModule) return "";
 
     slang::ProgramLayout* layout = shaderModule->getLayout();
     slang::TypeReflection* type = layout->findTypeByName("ShaderParams");
@@ -162,7 +171,7 @@ Plu::Path Plu::ShaderManager::CompileShaderOnWorker(Path slangPath, ApplicationI
     slang::TypeLayoutReflection* pointerLayout = pointerType ? layout->getTypeLayout(pointerType) : nullptr;
     slang::TypeLayoutReflection* typeLayout = pointerLayout ? pointerLayout->getElementTypeLayout() : nullptr;
     if (type && !typeLayout) {
-        PLU_CORE_ERROR("Shader {}: cannot reflect the layout of ShaderParams behind a pointer", slangPath.ToString());
+        PLU_CORE_ERROR("Shader {}: cannot reflect the layout of ShaderParams", slangPath.ToString());
     }
     DynamicArray<ShaderParameter> parameters;
     UInt64 parametersBufferSize = 0;
@@ -227,12 +236,11 @@ Plu::Path Plu::ShaderManager::CompileShaderOnWorker(Path slangPath, ApplicationI
     }
 
     Slang::ComPtr<ISlangBlob> spirv;
-    shaderModule->getTargetCode(0, spirv.writeRef(), diagnosticsBlob.writeRef());
+    SlangResult res = shaderModule->getTargetCode(0, spirv.writeRef(), diagnosticsBlob.writeRef());
+    bool failed = SLANG_FAILED(res) || !spirv;
 
-    if (diagnosticsBlob) {
-        PLU_CORE_ERROR("Shader compilation error: {}", static_cast<const char*>(diagnosticsBlob->getBufferPointer()));
-        return "";
-    }
+    LogShaderDiagnostics(slangPath, diagnosticsBlob, failed);
+    if (failed) return "";
 
     std::filesystem::create_directories(cachePath.GetParentPath().CStr());
     std::filesystem::create_directories(paramsPath.GetParentPath().CStr());

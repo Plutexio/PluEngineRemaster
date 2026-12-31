@@ -42,6 +42,7 @@ namespace Plu
         Vec3 DirLightDirection;
         Vec3 DirLightColor;
         Matrix4 DirLightMatrix;
+        PluUUIDType DirLightTargetID;
 
         DynamicArray<Matrix4> Instances;
         DynamicArray<RenderItem> OpaqueItems;

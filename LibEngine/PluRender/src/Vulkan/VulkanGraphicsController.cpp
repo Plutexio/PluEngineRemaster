@@ -1370,6 +1370,15 @@ void Plu::VulkanGraphicsController::RenderView(Plu::RenderView *renderView)
             if (buffer) {
                 char* bufferMem = static_cast<char *>(buffer->GetMappedMemory());
                 for (const MaterialParameter& param: material->Parameters) {
+
+                    if (param.ShaderParam.IsEngineParameter()) {
+                        if (param.ShaderParam.Name == "DirLightShadowMap" && renderView->DirLightPresent) {
+                            RenderTargetVkImpl dirLightRt = mRenderTargets.FindOr(renderView->DirLightTargetID, {});
+                            WriteMaterialParameter(bufferMem, buffer->GetSizeInBytes(), param, dirLightRt.SampleTextureIdx);
+                        }
+                        continue;
+                    }
+
                     if (param.ShaderParam.IsTextureParam()) {
                         UInt64 *idxPtr = static_cast<UInt64 *>(param.Data);
                         if (*idxPtr == 0) {
